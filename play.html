@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Click Rush — Player</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="arcade.css">
+<style>
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.wrap{max-width:480px}
+.tap{display:block;margin:10px auto;width:min(66vw,260px);height:min(66vw,260px);border-radius:50%;border:8px solid #fff;font-family:var(--px);font-size:24px;color:#fff;touch-action:manipulation;
+  background:radial-gradient(circle at 35% 30%,#ff7ac0,var(--pink) 55%,#a0125f);box-shadow:0 10px 0 #7a0c47,0 0 40px #ff2e9399}
+.tap.hit{transform:translateY(8px);box-shadow:0 2px 0 #7a0c47,0 0 60px #ff2e93}
+.tap:disabled{filter:grayscale(1) brightness(.5);box-shadow:0 10px 0 #333}
+.timer{margin-top:10px}
+.score{font-family:var(--px);font-size:34px;color:var(--green);text-shadow:0 0 10px var(--green);text-align:center}
+.row{height:38px;font-size:11px}
+.over{display:none;text-align:center;line-height:2}.over.on{display:block}
+#game{display:none}
+</style></head>
+<body><div class="wrap">
+<div class="logo">CLICK RUSH</div><div class="sub">TAP FAST · CLIMB THE BOARD</div>
+
+<div id="join" class="card">
+  <div class="px" style="font-size:10px;margin-bottom:10px">ENTER YOUR NAME</div>
+  <input id="name" maxlength="12" placeholder="PLAYER" autocomplete="off" autocapitalize="characters">
+  <button class="btn yl" id="go" style="width:100%;margin-top:14px">JOIN GAME</button>
+</div>
+
+<div id="game">
+  <div class="timer" id="timer">WAIT</div>
+  <div class="status dm" id="msg" style="text-align:center;margin:4px 0">waiting for the host to press START…</div>
+  <button class="tap" id="tap" disabled>TAP!</button>
+  <div class="score" id="score">0</div>
+  <div class="card over" id="over" style="margin-top:12px">
+    <div class="px yl" style="font-size:16px">TIME!</div>
+    <div class="px" style="font-size:11px">YOU: <span class="gr" id="oScore">0</span> · RANK <span class="pk" id="oRank">-</span></div>
+    <button class="btn" id="again" style="margin-top:10px">PLAY AGAIN</button>
+  </div>
+  <div class="px" style="font-size:9px;margin:14px 0 6px">LIVE TOP 5 <span class="status gr" id="live"></span></div>
+  <div class="board" id="board" style="height:222px"></div>
+</div>
+</div>
+<script>
+const $=s=>document.querySelector(s);let me='',pending=0,mine=0,end=0,running=false,es;const RH=42,N=5,rows=new Map();
+function post(path){return fetch(path,{method:'POST',keepalive:true})}
+function submitScore(player,points){ // the single integration point: any other game just calls this
+  return post(`/score?player=${encodeURIComponent(player)}&points=${Math.min(points,1000)}`).then(r=>{if(!r.ok)throw 0})}
+$('#name').value=localStorage.getItem('lbq_name')||'';
+$('#go').onclick=()=>{me=($('#name').value.trim()||'PLAYER'+(Math.random()*900+100|0)).toUpperCase().slice(0,12);try{localStorage.setItem('lbq_name',me)}catch(e){}
+  $('#join').style.display='none';$('#game').style.display='block';connect()};
+function setRunning(v){running=v;$('#tap').disabled=!v;$('#msg').textContent=v?'GO GO GO!':'waiting for the host to press START…'}
+function tap(){if(!running)return;pending++;mine++;$('#score').textContent=mine;if(navigator.vibrate)navigator.vibrate(8);const t=$('#tap');t.classList.add('hit');setTimeout(()=>t.classList.remove('hit'),50)}
+$('#tap').addEventListener('pointerdown',e=>{e.preventDefault();tap()});
+addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&$('#game').style.display==='block'){e.preventDefault();tap()}});
+// batch every 200 ms; failed sends are re-queued
+setInterval(()=>{if(pending>0){const n=pending;pending=0;submitScore(me,n).catch(()=>{pending+=n})}},200);
+// server-authoritative clock: poll /state every 500 ms, count down locally between polls
+async function poll(){try{const s=await (await fetch('/state')).json();
+  if(s.remaining_ms>0){if(!end||Math.abs(end-(Date.now()+s.remaining_ms))>600)end=Date.now()+s.remaining_ms;if(!running&&!$('#over').classList.contains('on')){mine=0;$('#score').textContent=0;setRunning(true)}}
+  else if(running)finish()}catch(e){}}
+setInterval(()=>{if(me)poll()},500);
+setInterval(()=>{const t=$('#timer');if(running){const r=end-Date.now();t.textContent=(Math.max(0,r)/1000).toFixed(1);t.classList.toggle('low',r<5000);if(r<=0)finish()}},50);
+async function finish(){if(!running)return;setRunning(false);end=0;$('#timer').textContent='END';$('#timer').classList.remove('low');
+  if(pending>0){const n=pending;pending=0;try{await submitScore(me,n)}catch(e){}}
+  $('#oScore').textContent=mine;try{const r=await (await fetch('/rank/'+encodeURIComponent(me))).json();$('#oRank').textContent='#'+r.rank}catch(e){$('#oRank').textContent='-'}
+  $('#over').classList.add('on');$('#msg').textContent='round over'}
+$('#again').onclick=()=>{$('#over').classList.remove('on');$('#timer').textContent='WAIT';poll()};
+function connect(){es=new EventSource('/stream?n='+N);es.onopen=()=>$('#live').textContent='● LIVE';es.onerror=()=>{$('#live').textContent='reconnecting…'};
+  es.onmessage=e=>render(JSON.parse(e.data).top);es.addEventListener('start',()=>{$('#over').classList.remove('on');poll()});poll()}
+function render(top){const b=$('#board'),seen=new Set();top.forEach((t,i)=>{seen.add(t.player);let el=rows.get(t.player);
+  if(!el){el=document.createElement('div');el.className='row';el.innerHTML='<span class="rk"></span><span class="nm"></span><span class="sc"></span>';el.style.transform=`translateY(${N*RH}px)`;b.appendChild(el);rows.set(t.player,el);el.getBoundingClientRect()}
+  el.querySelector('.rk').textContent='#'+(i+1);el.querySelector('.nm').textContent=t.player;el.querySelector('.sc').textContent=t.score;el.classList.toggle('me',t.player===me);el.style.transform=`translateY(${i*RH}px)`});
+  for(const[k,el] of rows)if(!seen.has(k)){el.remove();rows.delete(k)}}
+</script></body></html>

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Projector Board — Leaderboard Quest</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="arcade.css">
+<style>
+.top{display:grid;grid-template-columns:1fr auto;gap:14px;align-items:center}
+.row{height:62px;font-size:clamp(11px,1.8vw,18px)}
+.join{font-family:var(--px);font-size:clamp(9px,1.4vw,13px);line-height:1.9;text-align:center}
+.join b{color:var(--green);font-weight:400;display:block;word-break:break-all}
+.ctl{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.ctl select{width:auto}
+</style></head>
+<body><div class="wrap">
+<div class="logo">LEADERBOARD QUEST</div><div class="sub">PROJECTOR BOARD · LIVE VIA SSE</div>
+<div class="card ctl">
+  <select id="sel"><option value="global">All-time</option><option value="daily">Today</option><option value="weekly">This week</option><option value="game">Click Rush</option></select>
+  <button class="btn" id="start">Start 30s round</button>
+  <button class="btn gh" id="reset">Reset</button>
+  <a class="btn gh" href="/" style="text-decoration:none">Arcade</a>
+  <span class="status" id="status">connecting…</span>
+</div>
+<div class="top">
+  <div class="timer" id="timer">—</div>
+  <div class="card join" id="join" style="margin:0">PLAYERS JOIN AT<b>…</b></div>
+</div>
+<div class="board" id="board" style="margin-top:12px"></div>
+<div class="sub dm" style="margin-top:12px" id="foot">0 players</div>
+</div>
+<script>
+const $=s=>document.querySelector(s),RH=68,N=10;let es,end=0,rows=new Map();
+$('#board').style.height=N*RH+12+'px';
+function render(top){const b=$('#board'),seen=new Set(),prev=new Map([...rows].map(([k,v])=>[k,+v.dataset.v]));
+  top.forEach((t,i)=>{seen.add(t.player);let el=rows.get(t.player);
+    if(!el){el=document.createElement('div');el.className='row';el.innerHTML='<span class="rk"></span><span class="nm"></span><span class="sc"></span>';el.style.transform=`translateY(${N*RH}px)`;b.appendChild(el);rows.set(t.player,el);el.getBoundingClientRect()}
+    el.querySelector('.rk').textContent='#'+(i+1);el.querySelector('.nm').textContent=t.player;el.querySelector('.sc').textContent=t.score.toLocaleString();
+    el.classList.toggle('r1',i===0);el.style.transform=`translateY(${i*RH}px)`;
+    if(prev.has(t.player)&&prev.get(t.player)!==t.score){el.classList.add('flash');requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.remove('flash')))}el.dataset.v=t.score});
+  for(const[k,el] of rows)if(!seen.has(k)){el.remove();rows.delete(k)}}
+function connect(){if(es)es.close();rows.forEach(e=>e.remove());rows.clear();es=new EventSource('/stream?n='+N+'&board='+$('#sel').value);
+  es.onopen=()=>{$('#status').textContent='● LIVE';$('#status').className='status gr'};
+  es.onerror=()=>{$('#status').textContent='reconnecting…';$('#status').className='status yl'};
+  es.onmessage=e=>render(JSON.parse(e.data).top);
+  es.addEventListener('start',e=>{end=Date.now()+JSON.parse(e.data).duration*1000});
+  es.addEventListener('reset',()=>{end=0;$('#timer').textContent='—'})}
+$('#sel').onchange=connect;
+$('#start').onclick=()=>fetch('/start?duration=30',{method:'POST'}).then(r=>r.json()).then(s=>{end=Date.now()+s.remaining_ms});
+$('#reset').onclick=()=>{if(confirm('Reset all scores?'))fetch('/reset',{method:'POST'})};
+setInterval(()=>{if(!end)return;const r=end-Date.now(),t=$('#timer');if(r<=0){t.textContent='END';t.classList.remove('low');end=0}else{t.textContent=(r/1000).toFixed(1);t.classList.toggle('low',r<5000)}},50);
+fetch('/state').then(r=>r.json()).then(s=>{if(s.remaining_ms>0)end=Date.now()+s.remaining_ms});
+function info(){fetch('/info').then(r=>r.json()).then(i=>{const u=i.ips.map(ip=>`http://${ip}:${i.port}/play`);$('#join').innerHTML='PLAYERS JOIN AT'+(u.length?u.map(x=>`<b>${x}</b>`).join(''):'<b>http://&lt;laptop-ip&gt;:'+i.port+'/play</b>');$('#foot').textContent=i.players+' players in lb:global'}).catch(()=>{})}
+info();setInterval(info,3000);connect();
+</script></body></html>

@@ -1,0 +1,1000 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leaderboard Quest — Redis Arcade</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#07051a; --panel:#0e0a2b; --panel2:#150f3d; --ink:#e8e6ff; --dim:#8a85c4;
+  --cyan:#25f4ee; --pink:#ff2e93; --yellow:#ffe14d; --green:#5dff7a; --purple:#9b5cff; --red:#ff4d5e;
+  --px:'Press Start 2P',ui-monospace,monospace; --vt:'VT323',ui-monospace,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg)}
+body{background:radial-gradient(1200px 600px at 50% -10%,#2a1166 0%,transparent 60%),radial-gradient(900px 500px at 100% 100%,#0b3b5c55 0%,transparent 60%),var(--bg);
+  color:var(--ink);font-family:var(--vt);font-size:22px;line-height:1.25;min-height:100vh;overflow-x:hidden}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:50;
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
+body:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:49;
+  background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55) 100%)}
+.stars{position:fixed;inset:0;z-index:0;pointer-events:none}
+.wrap{position:relative;z-index:2;max-width:1180px;margin:0 auto;padding:16px}
+h1,h2,h3,.px{font-family:var(--px);font-weight:400;letter-spacing:.5px}
+header{text-align:center;padding:10px 0 6px}
+.logo{font-family:var(--px);font-size:clamp(18px,4.4vw,40px);line-height:1.3;color:var(--yellow);
+  text-shadow:0 0 6px var(--yellow),0 0 24px var(--pink),4px 4px 0 var(--pink)}
+.sub{font-family:var(--px);font-size:clamp(8px,1.4vw,11px);color:var(--cyan);margin-top:10px;text-shadow:0 0 8px var(--cyan)}
+.hud{display:flex;justify-content:space-between;gap:8px;font-family:var(--px);font-size:10px;margin:10px 0;flex-wrap:wrap}
+.hud span b{color:var(--yellow);font-weight:400}
+nav{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:12px 0 16px}
+nav button{font-family:var(--px);font-size:10px;padding:11px 12px;color:var(--ink);background:var(--panel2);border:3px solid var(--purple);
+  cursor:pointer;box-shadow:0 4px 0 #3a1d80;transition:.08s;text-transform:uppercase}
+nav button:hover{transform:translateY(-2px);border-color:var(--cyan);color:var(--cyan)}
+nav button.on{background:var(--pink);border-color:#fff;color:#fff;box-shadow:0 4px 0 #8c0a4d,0 0 18px var(--pink);transform:translateY(2px)}
+.cab{border:4px solid var(--purple);background:linear-gradient(180deg,var(--panel),#09061f);padding:20px;position:relative;
+  box-shadow:0 0 0 4px #1b0f4d,0 0 40px #6a2cff55,inset 0 0 60px #000;min-height:540px}
+.cab:before,.cab:after{content:"";position:absolute;width:12px;height:12px;background:var(--yellow);box-shadow:0 0 10px var(--yellow)}
+.cab:before{top:-8px;left:-8px}.cab:after{bottom:-8px;right:-8px}
+.stage{display:none;animation:in .35s steps(6)}
+.stage.on{display:block}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+h2{font-size:clamp(13px,2.3vw,20px);color:var(--cyan);text-shadow:0 0 10px var(--cyan);margin-bottom:6px}
+h3{font-size:11px;color:var(--yellow);margin:0 0 10px;line-height:1.5}
+.tag{font-family:var(--px);font-size:9px;color:var(--pink);margin-bottom:8px;display:block}
+p.lead{color:var(--dim);margin:6px 0 14px;max-width:80ch}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
+@media(max-width:860px){.g2,.g3,.g4{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){.g2,.g3,.g4{grid-template-columns:1fr}}
+.card{background:var(--panel2);border:3px solid #2c1d77;padding:14px;position:relative}
+.card.glow{border-color:var(--cyan);box-shadow:0 0 16px #25f4ee44}
+.btn{font-family:var(--px);font-size:11px;padding:13px 16px;border:3px solid #fff;color:#fff;background:var(--pink);cursor:pointer;
+  box-shadow:0 5px 0 #8c0a4d;text-transform:uppercase;transition:.06s}
+.btn:hover{filter:brightness(1.15)}
+.btn:active{transform:translateY(4px);box-shadow:0 1px 0 #8c0a4d}
+.btn.cy{background:#0aa7a2;box-shadow:0 5px 0 #065b58}
+.btn.yl{background:var(--yellow);color:#222;border-color:#222;box-shadow:0 5px 0 #8a7410}
+.btn.gh{background:transparent;border-color:var(--purple);box-shadow:0 5px 0 #3a1d80;color:var(--ink)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.blink{animation:bl 1s steps(2) infinite}
+@keyframes bl{50%{opacity:0}}
+.big{font-family:var(--px);font-size:clamp(22px,5vw,44px)}
+.stat{text-align:center}
+.stat .n{font-family:var(--px);font-size:clamp(16px,3vw,28px);color:var(--yellow);text-shadow:0 0 12px var(--yellow)}
+.stat .l{color:var(--dim);margin-top:6px;font-size:20px}
+.red{color:var(--red)}.cy{color:var(--cyan)}.pk{color:var(--pink)}.yl{color:var(--yellow)}.gr{color:var(--green)}.dm{color:var(--dim)}
+code,.mono{font-family:var(--vt);color:var(--green)}
+.pill{display:inline-block;font-family:var(--px);font-size:8px;padding:4px 6px;border:2px solid currentColor;margin-right:4px}
+
+/* HOME */
+.coin{display:flex;flex-direction:column;align-items:center;gap:18px;padding:26px 0 10px}
+.press{font-family:var(--px);font-size:14px;color:#fff}
+.ticker{overflow:hidden;white-space:nowrap;border-top:3px dashed #2c1d77;border-bottom:3px dashed #2c1d77;margin:18px 0;padding:8px 0;font-family:var(--px);font-size:10px;color:var(--cyan)}
+.ticker div{display:inline-block;padding-left:100%;animation:tk 28s linear infinite}
+@keyframes tk{to{transform:translateX(-100%)}}
+
+/* PLAY */
+.play{display:grid;grid-template-columns:minmax(300px,1fr) minmax(320px,1.15fr);gap:16px}
+@media(max-width:860px){.play{grid-template-columns:1fr}}
+.timer{font-family:var(--px);font-size:34px;color:var(--yellow);text-shadow:0 0 14px var(--yellow);text-align:center}
+.timer.low{color:var(--red);text-shadow:0 0 14px var(--red);animation:bl .5s steps(2) infinite}
+.tapwrap{display:flex;flex-direction:column;align-items:center;gap:12px;padding:6px}
+.tap{width:200px;height:200px;border-radius:50%;border:8px solid #fff;font-family:var(--px);font-size:22px;color:#fff;cursor:pointer;user-select:none;touch-action:manipulation;
+  background:radial-gradient(circle at 35% 30%,#ff7ac0,var(--pink) 55%,#a0125f);box-shadow:0 10px 0 #7a0c47,0 0 40px #ff2e9399;transition:.05s}
+.tap:active,.tap.hit{transform:translateY(8px);box-shadow:0 2px 0 #7a0c47,0 0 60px #ff2e93}
+.tap:disabled{filter:grayscale(1) brightness(.5);box-shadow:0 10px 0 #333;cursor:not-allowed}
+.myscore{font-family:var(--px);font-size:22px;color:var(--green);text-shadow:0 0 10px var(--green)}
+input,select{font-family:var(--px);font-size:11px;background:#06031a;color:var(--cyan);border:3px solid var(--purple);padding:10px;outline:none}
+input:focus,select:focus{border-color:var(--cyan)}
+.board{position:relative;background:#06031a;border:3px solid var(--cyan);box-shadow:0 0 18px #25f4ee55,inset 0 0 24px #000;height:calc(8*54px + 12px);overflow:hidden;padding:6px}
+.row{position:absolute;left:6px;right:6px;height:48px;display:flex;align-items:center;gap:10px;padding:0 12px;font-family:var(--px);font-size:12px;
+  background:var(--panel2);border:2px solid #2c1d77;transition:transform .45s cubic-bezier(.3,1.4,.5,1),background .5s}
+.row .rk{width:36px;color:var(--yellow)}
+.row .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .sc{color:var(--green);min-width:60px;text-align:right}
+.row.me{border-color:var(--pink);box-shadow:0 0 12px #ff2e9377}
+.row.flash{background:#1d6b34;transition:none}
+.row.r1{border-color:var(--yellow)} .row.r1 .rk{color:var(--yellow);text-shadow:0 0 8px var(--yellow)}
+.mon{background:#030212;border:3px solid #2c1d77;height:170px;overflow:hidden;padding:8px;font-size:18px;line-height:1.05;color:var(--green);display:flex;flex-direction:column;justify-content:flex-end}
+.mon .pub{color:var(--pink)}.mon .exp{color:var(--yellow)}.mon .ln{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gameover{position:absolute;inset:0;background:#000c;display:none;align-items:center;justify-content:center;flex-direction:column;gap:16px;z-index:5;text-align:center;padding:20px}
+.gameover.on{display:flex}
+
+/* TERMINAL */
+.term{background:#02010d;border:3px solid var(--green);box-shadow:0 0 18px #5dff7a44;padding:12px;height:360px;overflow-y:auto;font-size:22px;color:var(--green);cursor:text}
+.term .in{color:var(--cyan)}.term .er{color:var(--red)}.term .ok{color:var(--yellow)}
+.term .line{white-space:pre-wrap;word-break:break-word}
+.prompt{display:flex;gap:8px;align-items:center}
+.prompt input{flex:1;border:none;background:transparent;font-family:var(--vt);font-size:22px;color:var(--cyan);padding:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.chip{font-family:var(--vt);font-size:19px;padding:3px 9px;border:2px solid var(--purple);background:#120b34;color:var(--ink);cursor:pointer}
+.chip:hover{border-color:var(--cyan);color:var(--cyan)}
+
+/* BENCH */
+.bars{display:flex;flex-direction:column;gap:18px}
+.op h3{margin-bottom:6px}
+.bar{display:flex;align-items:center;gap:10px;margin:4px 0}
+.bar .who{font-family:var(--px);font-size:9px;width:78px}
+.bar .tr{flex:1;height:26px;background:#06031a;border:2px solid #2c1d77;position:relative}
+.bar .fl{height:100%;width:0;transition:none}
+.bar .v{font-family:var(--px);font-size:9px;min-width:92px;text-align:right}
+.redis .fl{background:repeating-linear-gradient(90deg,var(--cyan) 0 8px,#0aa7a2 8px 10px);box-shadow:0 0 10px var(--cyan)}
+.sql .fl{background:repeating-linear-gradient(90deg,var(--pink) 0 8px,#a0125f 8px 10px);box-shadow:0 0 10px var(--pink)}
+.mult{font-family:var(--px);font-size:11px;margin-top:6px}
+.seg{display:inline-flex;border:3px solid var(--purple)}
+.seg button{font-family:var(--px);font-size:10px;padding:10px 14px;background:transparent;color:var(--ink);border:none;cursor:pointer}
+.seg button.on{background:var(--cyan);color:#001}
+input[type=range]{width:100%;accent-color:var(--pink);padding:0;border:none;background:none}
+table{border-collapse:collapse;width:100%;font-size:20px}
+th{font-family:var(--px);font-size:8px;color:var(--yellow);text-align:left;padding:8px 6px;border-bottom:3px solid #2c1d77}
+td{padding:6px;border-bottom:1px dashed #2c1d77}
+
+/* MODEL */
+.key{cursor:pointer;transition:.1s}
+.key:hover{border-color:var(--cyan);transform:translateY(-3px)}
+.key.on{border-color:var(--pink);box-shadow:0 0 18px #ff2e9355}
+.key .k{font-family:var(--px);font-size:10px;color:var(--green);word-break:break-all;line-height:1.6}
+.detail{margin-top:14px;border-color:var(--pink)}
+
+/* FLOW */
+.flow{display:flex;align-items:stretch;gap:6px;flex-wrap:wrap;justify-content:center;margin:14px 0}
+.node{flex:1;min-width:120px;text-align:center;border:3px solid #2c1d77;background:var(--panel2);padding:14px 6px;font-family:var(--px);font-size:9px;line-height:1.6;transition:.2s;position:relative}
+.node small{display:block;font-family:var(--vt);font-size:18px;color:var(--dim);margin-top:4px}
+.node.hot{border-color:var(--yellow);background:#3a2f06;box-shadow:0 0 22px var(--yellow);transform:scale(1.07)}
+.arrow{align-self:center;color:var(--purple);font-family:var(--px);font-size:14px}
+.cap{min-height:92px;border:3px dashed var(--cyan);padding:12px;color:var(--cyan);font-size:23px}
+
+/* QUIZ */
+.q{font-size:25px;margin:8px 0 14px;color:#fff}
+.opts{display:grid;gap:10px}
+.opt{text-align:left;font-family:var(--vt);font-size:22px;padding:10px 14px;background:var(--panel2);color:var(--ink);border:3px solid #2c1d77;cursor:pointer}
+.opt:hover:not(:disabled){border-color:var(--cyan)}
+.opt.good{background:#124d22;border-color:var(--green)}
+.opt.bad{background:#58111c;border-color:var(--red)}
+.lives{font-family:var(--px);font-size:14px;color:var(--red);letter-spacing:4px}
+.ex{margin-top:12px;padding:10px;border-left:6px solid var(--yellow);background:#1a1440;color:var(--ink)}
+
+/* LISTS */
+ul.lst{list-style:none;display:grid;gap:8px}
+ul.lst li{padding:8px 10px 8px 14px;border-left:5px solid var(--pink);background:#120b34}
+ul.lst.up li{border-left-color:var(--green)}
+ul.lst b{color:var(--yellow);font-weight:400}
+.foot{text-align:center;color:var(--dim);font-size:18px;margin:18px 0 8px}
+details{background:var(--panel2);border:3px solid #2c1d77;margin-bottom:10px}
+details[open]{border-color:var(--cyan)}
+summary{font-family:var(--px);font-size:10px;color:var(--yellow);padding:13px 14px;cursor:pointer;line-height:1.6;list-style:none}
+summary:before{content:"▶ ";color:var(--pink)}details[open] summary:before{content:"▼ "}
+details .in{padding:4px 14px 14px}
+details p{margin:6px 0}
+.tbl{overflow-x:auto}
+.try{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.joinurl{font-family:var(--px);font-size:clamp(10px,2vw,15px);color:var(--green);line-height:2.2;word-break:break-all}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;background:var(--red)}
+.dot.ok{background:var(--green);box-shadow:0 0 10px var(--green)}
+.mute{position:fixed;right:12px;bottom:12px;z-index:60;font-family:var(--px);font-size:9px;padding:9px;background:var(--panel2);color:var(--ink);border:3px solid var(--purple);cursor:pointer}
+.toast{position:fixed;left:50%;top:18px;transform:translate(-50%,-80px);z-index:70;font-family:var(--px);font-size:11px;background:var(--yellow);color:#222;padding:12px 16px;border:3px solid #222;transition:.3s}
+.toast.on{transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<canvas class="stars" id="stars"></canvas>
+<div class="toast" id="toast"></div>
+<button class="mute" id="mute">SOUND: ON</button>
+
+<div class="wrap">
+<header>
+  <div class="logo">LEADERBOARD QUEST</div>
+  <div class="sub">REAL-TIME GAMING LEADERBOARD · REDIS · KEY-VALUE NOSQL</div>
+</header>
+<div class="hud"><span>1UP <b id="hudScore">000000</b></span><span>XP <b id="hudXp">0</b>/8 STAGES</span><span>HI-SCORE <b id="hudHi">000000</b></span></div>
+
+<nav id="nav">
+  <button data-s="home" class="on">★ Start</button>
+  <button data-s="play">1 · Play</button>
+  <button data-s="cli">2 · Redis CLI</button>
+  <button data-s="model">3 · Data Model</button>
+  <button data-s="flow">4 · Data Flow</button>
+  <button data-s="boss">5 · Boss: SQL</button>
+  <button data-s="quiz">6 · Viva Quiz</button>
+  <button data-s="multi">7 · Multiplayer</button>
+  <button data-s="ref">8 · Reference</button>
+  <button data-s="limits">Bugs &amp; Power-ups</button>
+</nav>
+
+<main class="cab">
+
+<!-- HOME -->
+<section class="stage on" id="home">
+  <div class="coin">
+    <div class="big yl" style="text-align:center;line-height:1.4">REDIS<br><span class="pk">SORTED SETS</span><br>VS THE WORLD</div>
+    <p class="lead" style="text-align:center">A tapping game ("Click Rush") feeds Redis Sorted Sets in one transaction, publishes to Pub/Sub, and a FastAPI server streams the result to a projector board over SSE. Everything on this cabinet is live, including a tiny Redis engine running in your browser.</p>
+    <button class="btn yl" id="coinBtn">INSERT COIN</button>
+    <div class="press blink">PRESS START</div>
+  </div>
+  <div class="ticker"><div>★ RANK LOOKUP @ 1M PLAYERS: REDIS 1.5 MS vs POSTGRESQL 56.6 MS (38×) ★ CONCURRENT THROUGHPUT: 2,678 OPS/S vs 191 OPS/S ★ ZREVRANK IS O(log N) ★ SKIP LIST + SPAN COUNTS ★ TOP-10 AND UPDATES ARE A HONEST TIE ★</div></div>
+  <div class="grid g4">
+    <div class="card stat"><div class="n">38×</div><div class="l">faster rank lookup at 1M players</div></div>
+    <div class="card stat"><div class="n">1.5ms</div><div class="l">Redis rank, flat as data grows</div></div>
+    <div class="card stat"><div class="n">14×</div><div class="l">more ops/s under load (1M)</div></div>
+    <div class="card stat"><div class="n">≈300ms</div><div class="l">tap → board (200 batch + 100 coalesce)</div></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card">
+      <h3>THE PROBLEM</h3>
+      <p>A leaderboard needs <b class="yl">frequent writes</b>, <b class="yl">ordered reads</b> ("you are rank R") and <b class="yl">live delivery</b>. In SQL, rank is <code>COUNT(*) WHERE score &gt; x</code>: it walks every higher row, so cost grows with N. A Sorted Set stays ordered at all times, so rank is a lookup.</p>
+    </div>
+    <div class="card">
+      <h3>THE THESIS</h3>
+      <p>"A leaderboard alone is just a feature. Showing <b class="cy">why</b> a key-value store fits better than SQL, with evidence, is what makes it a NoSQL project." Clear all six stages to see the evidence.</p>
+    </div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <h3>STACK</h3>
+    <span class="pill cy">Redis 7</span><span class="pill pk">PostgreSQL 16</span><span class="pill yl">FastAPI</span><span class="pill gr">redis.asyncio</span><span class="pill cy">SSE</span><span class="pill pk">Docker Compose</span><span class="pill yl">Plain HTML/JS</span><span class="pill gr">matplotlib</span>
+  </div>
+</section>
+
+<!-- PLAY -->
+<section class="stage" id="play">
+  <span class="tag">STAGE 1 · WRITE PATH + LIVE PUSH</span>
+  <h2>CLICK RUSH</h2>
+  <p class="lead">Tap for 30 seconds against 7 bots. Your taps batch every 200 ms into one MULTI/EXEC pipeline; the board re-ranks via Pub/Sub, coalesced at 100 ms. Press <b class="yl">SPACE</b> or tap the button.</p>
+  <div class="play">
+    <div>
+      <div class="card" style="position:relative">
+        <div class="gameover" id="over">
+          <div class="big yl">TIME!</div>
+          <div class="px" style="font-size:12px;line-height:1.8">YOU SCORED <span class="gr" id="ovScore">0</span><br>ALL-TIME RANK <span class="pk" id="ovRank">#-</span> OF <span class="cy" id="ovTotal">-</span></div>
+          <div class="dm" id="ovCmd" style="font-size:22px"></div>
+          <button class="btn yl" id="ovBtn">PLAY AGAIN</button>
+        </div>
+        <div class="timer" id="timer">30.0</div>
+        <div class="tapwrap">
+          <input id="pname" maxlength="12" value="PLAYER1" aria-label="player name">
+          <button class="tap" id="tap" disabled>TAP!</button>
+          <div class="myscore" id="myScore">0</div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+            <button class="btn" id="startBtn">START 30s ROUND</button>
+            <button class="btn gh" id="resetBtn">RESET</button>
+          </div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <h3>REDIS MONITOR (live)</h3>
+        <div class="mon" id="mon"></div>
+      </div>
+    </div>
+    <div>
+      <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+        <span class="px" style="font-size:10px">BOARD</span>
+        <select id="boardSel">
+          <option value="global">All-time</option><option value="daily">Today</option><option value="weekly">This week</option><option value="game">Click Rush</option>
+        </select>
+        <span class="px" style="font-size:9px"><span class="gr" id="live">● LIVE</span></span>
+      </div>
+      <div class="board" id="board"></div>
+      <div class="card" style="margin-top:14px">
+        <h3>YOUR NEIGHBOURS · ZREVRANGE around ZREVRANK</h3>
+        <div class="mono" id="around" style="font-size:21px;min-height:90px">Start a round to appear on the board.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- CLI -->
+<section class="stage" id="cli">
+  <span class="tag">STAGE 2 · HANDS ON</span>
+  <h2>REDIS CLI</h2>
+  <p class="lead">A real command interpreter wired to the same data as the game. Play a round first, or try the practice commands from the report. Supported: ZINCRBY ZADD ZREVRANGE ZREVRANK ZSCORE ZCARD TTL EXPIRE KEYS GET SET HSET HGETALL DEL PUBLISH.</p>
+  <div class="chips" id="chips"></div>
+  <div class="term" id="term"></div>
+  <div class="prompt card" style="margin-top:8px;padding:8px 12px"><span class="cy">redis&gt;</span><input id="cmd" autocomplete="off" spellcheck="false" placeholder="type a command, press Enter"></div>
+</section>
+
+<!-- MODEL -->
+<section class="stage" id="model">
+  <span class="tag">STAGE 3 · THE NOSQL CORE</span>
+  <h2>DATA MODEL</h2>
+  <p class="lead">Seven key patterns, each chosen for its Redis type. Click a card.</p>
+  <div class="grid g3" id="keys"></div>
+  <div class="card detail" id="detail"></div>
+  <div class="card" style="margin-top:14px">
+    <h3>SORTED SET COMMAND COSTS</h3>
+    <table><tr><th>COMMAND</th><th>PURPOSE</th><th>COMPLEXITY</th></tr>
+    <tr><td><code>ZINCRBY key d m</code></td><td>add points</td><td class="cy">O(log N)</td></tr>
+    <tr><td><code>ZREVRANGE key 0 9 WITHSCORES</code></td><td>top 10</td><td class="cy">O(log N + M)</td></tr>
+    <tr><td><code>ZREVRANK key m</code></td><td>rank from top</td><td class="cy">O(log N)</td></tr>
+    <tr><td><code>ZSCORE key m</code></td><td>player's score</td><td class="gr">O(1)</td></tr></table>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <h3>WHY IS RANK O(log N)? · SKIP LIST SPANS</h3>
+    <p class="lead" style="margin-top:0">Each skip-list link stores a <b class="yl">span</b>: how many nodes it jumps over. Searching for a member, Redis adds up spans along the path. Click to walk the search for a member in a 16-player list.</p>
+    <div id="skip" style="overflow-x:auto"></div>
+    <div style="display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap">
+      <button class="btn cy" id="skipBtn">FIND RANK</button><span class="mono" id="skipOut" style="font-size:22px"></span>
+    </div>
+  </div>
+</section>
+
+<!-- FLOW -->
+<section class="stage" id="flow">
+  <span class="tag">STAGE 4 · END TO END</span>
+  <h2>DATA FLOW</h2>
+  <p class="lead">Follow one tap's journey, or the board's read path.</p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+    <button class="btn" id="fWrite">▶ WRITE PATH (a tap)</button>
+    <button class="btn cy" id="fRead">▶ READ PATH (the board)</button>
+  </div>
+  <div class="flow" id="flowNodes"></div>
+  <div class="cap" id="cap">Pick a path to begin.</div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>WHY BATCH EVERY 200 ms?</h3><p>8 taps/s becomes ~5 requests/s, and each request is one round trip for every Redis command. Visible latency stays sub-second: 200 ms batch + up to 100 ms coalescing ≈ 300 ms.</p></div>
+    <div class="card"><h3>WHY SSE, NOT WEBSOCKET?</h3><p>Updates only flow server → browser. SSE is plain HTTP, reconnects automatically, and needs no extra protocol. A keepalive comment every 15 s stops proxies closing it.</p></div>
+  </div>
+</section>
+
+<!-- BOSS -->
+<section class="stage" id="boss">
+  <span class="tag">STAGE 5 · THE EVIDENCE</span>
+  <h2>BOSS FIGHT: REDIS vs POSTGRESQL</h2>
+  <p class="lead">Numbers from the report's benchmark (mean latency in ms, lower is better). Press FIGHT to race them: bars fill in real time at 1 ms of latency = 40 ms of animation.</p>
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px">
+    <div class="seg" id="sizeSeg"><button data-n="100k" class="on">100,000 PLAYERS</button><button data-n="1m">1,000,000 PLAYERS</button></div>
+    <button class="btn" id="fight">⚔ FIGHT!</button>
+  </div>
+  <div class="bars" id="bars"></div>
+  <div class="grid g2" style="margin-top:18px">
+    <div class="card glow">
+      <h3>CONCURRENT MIX · 16 threads, 70% update / 30% rank</h3>
+      <div id="conc"></div>
+    </div>
+    <div class="card glow">
+      <h3>WHAT-IF SLIDER · SQL RANK vs N</h3>
+      <p class="dm" style="font-size:19px">Linear interpolation between the two measured points (100k, 1M). An estimate, not a measurement.</p>
+      <div class="px" style="font-size:11px;margin:10px 0">N = <span class="yl" id="nVal">550,000</span></div>
+      <input type="range" id="nSlide" min="100000" max="1000000" step="10000" value="550000">
+      <div style="margin-top:10px">
+        <div class="bar redis"><span class="who cy">REDIS</span><div class="tr"><div class="fl" id="whR"></div></div><span class="v cy" id="whRv"></span></div>
+        <div class="bar sql"><span class="who pk">SQL</span><div class="tr"><div class="fl" id="whS"></div></div><span class="v pk" id="whSv"></span></div>
+      </div>
+    </div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>HONEST TAKEAWAYS</h3>
+      <ul class="lst">
+        <li><b>Rank is the gap.</b> Redis stays ~1.4–1.5 ms; SQL grows with N (11 → 57 ms for 10× data).</li>
+        <li><b>Concurrency amplifies it.</b> SQL drops 1,497 → 191 ops/s; p99 hits 645 ms. Redis only loses ~11%.</li>
+        <li><b>Top-10 and single updates tie.</b> An index on score makes SQL fast there. The edge is "rank stays cheap at any scale".</li>
+      </ul></div>
+    <div class="card"><h3>THREATS TO VALIDITY</h3>
+      <ul class="lst">
+        <li>Docker on Windows; Python clients; loopback overhead is most of Redis's 1.4 ms floor.</li>
+        <li>Redis persistence off; PostgreSQL <code>fsync=off</code>. Neither is durable production.</li>
+        <li>One run per config, no confidence intervals; ties rank differently.</li>
+      </ul></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h3>REDIS vs SQL · CONCEPTUAL</h3>
+    <table><tr><th>ASPECT</th><th>REDIS</th><th>POSTGRESQL</th></tr>
+    <tr><td>Ordering</td><td>maintained on write</td><td>computed on read / index</td></tr>
+    <tr><td>Rank of one player</td><td class="cy">O(log N)</td><td class="pk">O(N) count</td></tr>
+    <tr><td>Schema</td><td>free Hash fields</td><td>fixed columns, migrations</td></tr>
+    <tr><td>Expiry</td><td>native EXPIRE</td><td>job or partition drop</td></tr>
+    <tr><td>Live push</td><td>native Pub/Sub</td><td>LISTEN/NOTIFY</td></tr>
+    <tr><td>Durability</td><td>optional (RDB/AOF)</td><td>strong (WAL)</td></tr>
+    <tr><td>Query flexibility</td><td>by key / rank / score</td><td>joins, aggregates, ad-hoc</td></tr></table>
+    <p class="lead" style="margin-top:10px">Verdict: Redis for the hot ranked real-time view, a relational DB as system of record.</p>
+  </div>
+</section>
+
+<!-- QUIZ -->
+<section class="stage" id="quiz">
+  <span class="tag">STAGE 6 · FINAL BOSS</span>
+  <h2>VIVA QUIZ</h2>
+  <p class="lead">Questions an examiner is likely to ask. Three lives.</p>
+  <div id="quizBox"></div>
+</section>
+
+<!-- MULTIPLAYER -->
+<section class="stage" id="multi">
+  <span class="tag">STAGE 7 · REAL DEVICES, ONE HOTSPOT</span>
+  <h2>MULTIPLAYER MODE</h2>
+  <p class="lead">Every device on the same hotspot plays the same round and shows up on the same board. This needs the small server in this folder (it stands in for FastAPI + Redis: same endpoints, same sorted-set logic).</p>
+  <div class="grid g2">
+    <div class="card glow">
+      <h3><span class="dot" id="srvDot"></span><span id="srvTxt">CHECKING SERVER…</span></h3>
+      <div id="joinBox" class="joinurl dm">Start the server first (see right).</div>
+      <div class="try" style="margin-top:10px">
+        <a class="btn cy" id="lnkBoard" href="/board" target="_blank" style="text-decoration:none">OPEN PROJECTOR BOARD</a>
+        <a class="btn yl" id="lnkPlay" href="/play" target="_blank" style="text-decoration:none">OPEN PLAYER PAGE</a>
+      </div>
+      <div class="try">
+        <button class="btn" id="mStart">START 30s ROUND</button>
+        <button class="btn gh" id="mReset">RESET</button>
+        <button class="btn gh" id="mBots">+ ADD 6 BOTS</button>
+      </div>
+      <div class="px" style="font-size:10px;margin:10px 0 6px">LIVE TOP 5 <span class="gr" id="mLive"></span> · <span id="mTimer" class="yl">—</span></div>
+      <div id="mTop" class="mono" style="min-height:130px;font-size:22px">—</div>
+    </div>
+    <div class="card">
+      <h3>HOW TO RUN (3 STEPS)</h3>
+      <ul class="lst">
+        <li><b>1.</b> In a terminal, in this folder: <code>node server.js</code> (no install, no dependencies).</li>
+        <li><b>2.</b> Join one phone hotspot with <b>every</b> device, including the laptop. College Wi-Fi often has client isolation, which blocks device-to-device traffic.</li>
+        <li><b>3.</b> Players open the <code>/play</code> address shown on the left. The host opens <code>/board</code> on the projector and presses START.</li>
+      </ul>
+      <div class="term" style="height:auto;margin-top:12px;font-size:20px"><div class="line">cd "Nosql project"
+node server.js</div></div>
+      <h3 style="margin-top:14px">IF PHONES CANNOT CONNECT</h3>
+      <ul class="lst">
+        <li>Allow incoming connections for <code>node</code> (macOS: System Settings → Network → Firewall; Windows: inbound rule for TCP 8080).</li>
+        <li>Check everyone is on the same network, then use the laptop's address, not <code>localhost</code>.</li>
+        <li>Another app on 8080? <code>PORT=9000 node server.js</code></li>
+      </ul>
+      <h3 style="margin-top:14px">WHAT RUNS WHERE</h3>
+      <p class="dm">Player phones → <code>POST /score</code> (batched every 200 ms) → server pipeline (4 ZINCRBY + HSET + EXPIRE) → <code>PUBLISH</code> → SSE → every open board. Same flow as section 7 of the report.</p>
+    </div>
+  </div>
+</section>
+
+<!-- REFERENCE -->
+<section class="stage" id="ref">
+  <span class="tag">STAGE 8 · THE FULL REPORT</span>
+  <h2>REFERENCE VAULT</h2>
+  <p class="lead">Every remaining section of the project report. Open a panel.</p>
+
+  <details open><summary>§1-3 · ABSTRACT, OBJECTIVES AND MOTIVATION</summary><div class="in">
+    <p>Players play a 30-second tapping game ("Click Rush") from their own devices. Every batch of taps updates several Sorted Sets in one transaction and publishes on a Pub/Sub channel. A FastAPI server relays events to browsers over SSE, so a projector leaderboard re-ranks within a fraction of a second without a refresh. A benchmark loads 100,000 and 1,000,000 players into Redis and PostgreSQL and compares top-10, rank and update, singly and under concurrent load.</p>
+    <p><b class="yl">Objectives</b></p>
+    <ul class="lst up">
+      <li>Model a leaderboard using Redis native types (Sorted Set, Hash, Pub/Sub, TTL).</li>
+      <li>Provide REST endpoints for submit-score, top-N, player rank and neighbours.</li>
+      <li>Provide all-time, daily, weekly and per-game boards.</li>
+      <li>Push score changes to browsers in real time.</li>
+      <li>Build a playable demo game and projector dashboard.</li>
+      <li>Quantify Redis vs PostgreSQL at 100k and 1M players, including concurrent load.</li>
+    </ul>
+  </div></details>
+
+  <details><summary>§4 · TECHNOLOGY STACK AND THE PYTHON DECISION</summary><div class="in tbl">
+    <table><tr><th>LAYER</th><th>TECHNOLOGY</th><th>ROLE</th></tr>
+    <tr><td>Database</td><td>Redis 7 (<code>redis:7-alpine</code>)</td><td>Sorted Sets, Hash, Pub/Sub, TTL</td></tr>
+    <tr><td>Comparison DB</td><td>PostgreSQL 16 (<code>postgres:16-alpine</code>)</td><td>Relational baseline</td></tr>
+    <tr><td>API server</td><td>Python 3.13, FastAPI, Uvicorn</td><td>REST and SSE</td></tr>
+    <tr><td>Redis client (server)</td><td><code>redis.asyncio</code></td><td>Async commands and Pub/Sub</td></tr>
+    <tr><td>Redis client (scripts)</td><td><code>redis</code> (sync)</td><td>Simulator and benchmark</td></tr>
+    <tr><td>PostgreSQL client</td><td><code>psycopg</code> 3</td><td>Benchmark</td></tr>
+    <tr><td>Frontend</td><td>Plain HTML, CSS, JS</td><td><code>play.html</code>, <code>board.html</code></td></tr>
+    <tr><td>Live push</td><td>SSE (<code>EventSource</code>)</td><td>Server → browser</td></tr>
+    <tr><td>Charts</td><td>matplotlib</td><td>Benchmark chart</td></tr>
+    <tr><td>Orchestration</td><td>Docker Compose</td><td>Starts Redis and PostgreSQL</td></tr></table>
+    <p><b class="yl">Design decision:</b> the original brief listed Spring Boot in its build order but supplied a Python/FastAPI architecture diagram. The Python architecture was implemented. The data model, endpoints, SSE flow and benchmark are identical in concept (<code>StringRedisTemplate.opsForZSet()</code> corresponds to redis-py sorted-set commands).</p>
+  </div></details>
+
+  <details><summary>§5 · ARCHITECTURE, COMPONENTS, FILES, PORTS</summary><div class="in tbl">
+    <div class="term" style="height:auto;font-size:19px"><div class="line"> Player browsers (play.html)
+        |  POST /score   (batched every 200 ms)
+        v
+ FastAPI + Uvicorn --- ZINCRBY / HSET / EXPIRE / PUBLISH --->  Redis
+        ^                                                        |
+        |      SUBSCRIBE lb:updates (redis.asyncio) &lt;------------+
+        v  SSE /stream
+ Projector browser (board.html)
+
+ simulator.py / benchmark.py ----> Redis (and PostgreSQL) directly</div></div>
+    <table style="margin-top:10px"><tr><th>COMPONENT</th><th>FILE</th><th>RESPONSIBILITY</th></tr>
+    <tr><td>API server</td><td><code>app/main.py</code></td><td>REST endpoints, Redis pipeline, SSE, page serving</td></tr>
+    <tr><td>Player page</td><td><code>app/static/play.html</code></td><td>Name entry, tap button, batching, countdown, final rank</td></tr>
+    <tr><td>Board page</td><td><code>app/static/board.html</code></td><td>Top-10 table, animations, board selector, Start/Reset</td></tr>
+    <tr><td>Simulator</td><td><code>simulator.py</code></td><td>Seeds ~1000 bots and random updates directly into Redis</td></tr>
+    <tr><td>Benchmark</td><td><code>benchmark.py</code></td><td>Redis vs PostgreSQL, writes tables and a chart</td></tr>
+    <tr><td>Infrastructure</td><td><code>docker-compose.yml</code></td><td>Redis and PostgreSQL containers</td></tr></table>
+    <div class="term" style="height:auto;font-size:19px;margin-top:10px"><div class="line">Real Time Gaming Leaderboard/
+  app/main.py              FastAPI application
+  app/static/play.html     player page
+  app/static/board.html    projector board page
+  simulator.py             bot score generator
+  benchmark.py             Redis vs PostgreSQL benchmark
+  docker-compose.yml       Redis + PostgreSQL
+  requirements.txt         fastapi, uvicorn, redis, psycopg[binary], matplotlib
+  README.md  PROJECT_REPORT.md
+  benchmark_results.md / .json / benchmark_chart.png   (generated)</div></div>
+    <table style="margin-top:10px"><tr><th>SERVICE</th><th>PORT</th><th>NOTE</th></tr>
+    <tr><td>FastAPI</td><td>8080</td><td>bound to <code>0.0.0.0</code> so other devices can connect</td></tr>
+    <tr><td>Redis</td><td>6379</td><td></td></tr>
+    <tr><td>PostgreSQL</td><td>5433 (container 5432)</td><td>remapped: a local PostgreSQL already used 5432</td></tr></table>
+  </div></details>
+
+  <details><summary>§7.4-7.5 · ROUND CONTROL, SIMULATOR AND BENCHMARK PATH</summary><div class="in">
+    <ul class="lst">
+      <li><b>POST /start?duration=30</b> stores <code>game:state</code> = now + duration with a TTL and publishes a <code>start</code> event.</li>
+      <li><b>GET /state</b> returns <code>{status, remaining_ms}</code> computed on the server, so every device shares one clock regardless of drift.</li>
+      <li><b>play.html</b> polls <code>/state</code> every 500 ms, enables the tap button while <code>remaining_ms &gt; 0</code>, counts down locally between polls, and on round end flushes pending taps and fetches <code>/rank/&lt;name&gt;</code>.</li>
+      <li><b>simulator.py / benchmark.py</b> talk to Redis directly and bypass the API, so they do <b>not</b> trigger Pub/Sub events unless <code>simulator.py --live</code> is used. Seed bots before opening the board, or use <code>--live</code> while a board is open.</li>
+    </ul>
+    <p style="margin-top:10px"><b class="yl">§10 simulator.py</b> options: <code>--players</code> (1000), <code>--updates</code> (20000), <code>--rate</code> (updates/s, 0 = max), <code>--live</code> (also publish events), <code>--redis</code> URL. It creates profiles <code>bot0000…bot0999</code> (random country, level, avatar), then applies random 1-50 point increments to the global, daily, weekly and game boards via un-transacted pipelines flushed every 500 updates. Measured: <b class="gr">20,000 updates for 1,000 players in about 1.5 s</b>.</p>
+  </div></details>
+
+  <details><summary>§8 · REST API REFERENCE (TRY IT LIVE)</summary><div class="in tbl">
+    <table><tr><th>METHOD AND PATH</th><th>PARAMETERS</th><th>RETURNS</th></tr>
+    <tr><td><code>POST /score</code></td><td><code>player</code> (1-32), <code>points</code> (1-1000), <code>game</code> (clickrush), opt. <code>country</code>, <code>avatar</code></td><td><code>{player, added, score}</code></td></tr>
+    <tr><td><code>GET /top/{n}</code> (alias <code>/leaderboard/top/{n}</code>)</td><td><code>board</code> = global, daily, weekly, game; <code>game</code></td><td>list of <code>{rank, player, score}</code>; n clamped 1-100</td></tr>
+    <tr><td><code>GET /rank/{player}</code> (alias <code>/players/{player}/rank</code>)</td><td><code>board</code>, <code>game</code></td><td><code>{player, rank, score, board, profile}</code>; 404 if absent</td></tr>
+    <tr><td><code>GET /around/{player}</code> (alias <code>/players/{player}/around</code>)</td><td><code>n</code> (5), <code>board</code>, <code>game</code></td><td><code>{player, rank, neighbours[]}</code></td></tr>
+    <tr><td><code>POST /start</code></td><td><code>duration</code> 5-300 (30)</td><td><code>{status, remaining_ms}</code></td></tr>
+    <tr><td><code>GET /state</code></td><td>none</td><td><code>{status: running|idle, remaining_ms}</code></td></tr>
+    <tr><td><code>POST|DELETE /reset</code></td><td>none</td><td><code>{deleted: n}</code>; removes all <code>lb:*</code>, <code>player:*</code>, <code>game:state</code></td></tr>
+    <tr><td><code>GET /stream</code></td><td><code>n</code> (1-50), <code>board</code>, <code>game</code></td><td>SSE stream</td></tr>
+    <tr><td><code>GET /play</code>, <code>GET /board</code></td><td>none</td><td>the HTML pages</td></tr>
+    <tr><td><code>GET /docs</code></td><td>none</td><td>Swagger UI (auto-generated by FastAPI; not in the Node stand-in)</td></tr></table>
+    <p><b class="yl">§8.1 Neighbours (±N) logic</b></p>
+    <div class="term" style="height:auto;font-size:19px"><div class="line">pos   = ZREVRANK key player          # 0-based position from the top
+start = max(0, pos - n)
+rows  = ZREVRANGE key start (pos + n) WITHSCORES
+rank of row i = start + i + 1</div></div>
+    <p><b class="yl">§8.2 Validation:</b> bad input (empty or over-long names, points outside 1-1000) → <b>HTTP 422</b>. Unknown board name → <b>400</b>. Rank or neighbours for a player not on the board → <b>404</b>.</p>
+    <p class="gr" style="margin-top:10px">▼ Try it against the running server</p>
+    <div class="try" id="tryBtns"></div>
+    <div class="term" id="tryOut" style="height:190px;font-size:19px"><div class="line dm">Start <code>node server.js</code> and open this page from it (http://localhost:8080/) to call the real endpoints.</div></div>
+  </div></details>
+
+  <details><summary>§9 · FRONTEND DETAILS</summary><div class="in">
+    <p><b class="yl">play.html (player)</b></p>
+    <ul class="lst">
+      <li>Name entry screen, then the game screen.</li>
+      <li>Large circular <b>TAP</b> button; disabled (grey) unless a round is running.</li>
+      <li>Clicks use <code>pointerdown</code> so touch devices respond instantly.</li>
+      <li>Score increments locally for instant feedback; the server is updated by the 200 ms batch.</li>
+      <li><code>submitScore(player, points)</code> is the <b>single integration point</b>: any other game only needs to call this function.</li>
+      <li><code>fetch</code> uses <code>keepalive: true</code> so a final flush is not lost when the page closes.</li>
+    </ul>
+    <p style="margin-top:10px"><b class="yl">board.html (projector)</b></p>
+    <ul class="lst">
+      <li>Dropdown for All-time, Today, This week and Click Rush (reconnects the SSE stream with <code>board=</code>).</li>
+      <li><b>Start 30s round</b> and <b>Reset</b> buttons (Reset asks for confirmation).</li>
+      <li>Large countdown driven by the <code>start</code> event, then "End".</li>
+      <li>Status "live" when connected, "reconnecting…" on error (<code>EventSource</code> retries automatically).</li>
+      <li>Rows are absolutely positioned and moved with <code>translateY(index × row height)</code>; a CSS <code>transition</code> makes them slide, and a <code>flash</code> class fades a green background on change.</li>
+    </ul>
+  </div></details>
+
+  <details><summary>§11.1-11.2 · BENCHMARK SETUP AND OPERATIONS</summary><div class="in tbl">
+    <table><tr><th>ITEM</th><th>DETAIL</th></tr>
+    <tr><td>Data</td><td>100,000 then 1,000,000 players, random integer scores 0-1,000,000</td></tr>
+    <tr><td>Redis</td><td>one Sorted Set <code>bench:lb</code> (separate from demo keys), members <code>p1…pN</code></td></tr>
+    <tr><td>SQL</td><td><code>scores(player_id INT PRIMARY KEY, score BIGINT)</code> plus an index on <code>score DESC</code></td></tr>
+    <tr><td>Machine</td><td>single Windows 11 laptop, both DBs in Docker Desktop, Python clients over loopback</td></tr>
+    <tr><td>Redis config</td><td>persistence disabled (<code>--save "" --appendonly no</code>)</td></tr>
+    <tr><td>PostgreSQL config</td><td><code>shared_buffers=512MB</code>, <code>fsync=off</code>, <code>synchronous_commit=off</code> (tuned in SQL's favour)</td></tr>
+    <tr><td>Single-op test</td><td>500 iterations per operation (SQL rank uses max(20, iters/20) = 25, since each is slow)</td></tr>
+    <tr><td>Concurrent test</td><td>16 threads, 10 s, each loops 70% update / 30% rank, one connection per thread</td></tr>
+    <tr><td>Metrics</td><td>mean, p50, p95, p99 latency; throughput (ops/s)</td></tr>
+    <tr><td>Load time</td><td>100k: Redis 1.6 s, SQL 0.5 s · 1M: Redis 22.1 s, SQL 4.6 s (not comparable: SQL loads server-side with <code>generate_series</code>, Redis over the network in pipelined batches)</td></tr></table>
+    <table style="margin-top:10px"><tr><th>OPERATION</th><th>REDIS</th><th>SQL EQUIVALENT</th></tr>
+    <tr><td>Top 10</td><td><code>ZREVRANGE 0 9 WITHSCORES</code></td><td><code>SELECT player_id, score FROM scores ORDER BY score DESC LIMIT 10</code></td></tr>
+    <tr><td>Player rank</td><td><code>ZREVRANK</code></td><td><code>SELECT COUNT(*)+1 FROM scores WHERE score &gt; (SELECT score FROM scores WHERE player_id = ?)</code></td></tr>
+    <tr><td>Update score</td><td><code>ZINCRBY</code></td><td><code>UPDATE scores SET score = score + ? WHERE player_id = ?</code></td></tr></table>
+    <p style="margin-top:10px"><b class="yl">§11.5-11.7</b> Reproduce with:</p>
+    <div class="term" style="height:auto;font-size:19px"><div class="line">python benchmark.py --sizes 100000 1000000 --iters 500 --threads 16 --seconds 10</div></div>
+    <p class="dm">Outputs <code>benchmark_results.md</code>, <code>benchmark_results.json</code> and <code>benchmark_chart.png</code> (three bar charts, log-scale latency). Also: the skip list stores span counts, so rank is computed by summing spans while descending, in O(log N). SQL could be made faster for rank with approximate or cached strategies (materialised rank tables, order-statistic trees), at the cost of complexity; <code>--no-index</code> shows the un-indexed case. Additional threats: ties differ (Redis by member name, SQL equal rank), and the ~1.4 ms Redis floor is mostly client and loopback overhead.</p>
+  </div></details>
+
+  <details><summary>§13 · LIVE DEMO PLAN (CHECKLIST)</summary><div class="in tbl">
+    <table><tr><th>DEVICE</th><th>RUNS</th><th>ROLE</th></tr>
+    <tr><td>Laptop A (projector)</td><td>Docker (Redis), FastAPI server, <code>/board</code></td><td>Server and big-screen leaderboard</td></tr>
+    <tr><td>Laptop B</td><td><code>docker compose exec redis redis-cli MONITOR</code></td><td>Raw Redis commands arriving live</td></tr>
+    <tr><td>3 player devices</td><td><code>/play</code> in a browser</td><td>The three players</td></tr></table>
+    <ul class="lst" style="margin:10px 0">
+      <li>Put all devices on <b>one phone hotspot</b>. College Wi-Fi often has client isolation.</li>
+      <li>Players open <code>http://&lt;laptop-A-IP&gt;:8080/play</code>.</li>
+      <li>Windows may need an inbound firewall rule for TCP 8080.</li>
+    </ul>
+    <p><b class="yl">Demo script (tick as you go)</b></p>
+    <div id="demoList"></div>
+  </div></details>
+
+  <details><summary>§14 · VERIFICATION PERFORMED</summary><div class="in tbl">
+    <table><tr><th>TEST</th><th>METHOD</th><th>RESULT</th></tr>
+    <tr><td>REST endpoints</td><td><code>curl</code>: /score, /top/5, /players/alice/rank, /around/alice?n=1, /top/5?board=daily</td><td>Correct values and ordering; daily key created</td></tr>
+    <tr><td>Server-side keys</td><td><code>redis-cli keys</code>, <code>ttl</code> on daily key</td><td>lb:global, lb:daily, lb:weekly, lb:game:clickrush, player:* present; TTL set</td></tr>
+    <tr><td>SSE stream</td><td><code>curl -N /stream</code> while posting a score and a start</td><td>Snapshot, live update with <code>last</code>, and <code>start</code> event received</td></tr>
+    <tr><td>Simulator</td><td>1000 players, 20000 updates</td><td>Completed in 1.5 s</td></tr>
+    <tr><td>Benchmark</td><td>100k and 1M</td><td>Results in section 11</td></tr>
+    <tr><td>Board page</td><td>Browser screenshot with seeded bots</td><td>Rendered correctly, status "live"</td></tr>
+    <tr><td>Player flow</td><td>join, <code>/start?duration=6</code>, 40 taps</td><td>Button locked before start, unlocked with countdown, 40 on screen = 40 on server, locked after, rank #1 shown</td></tr>
+    <tr><td>Live push</td><td>Read board DOM in a second tab</td><td>Row <code>tester 40</code> appeared without refresh</td></tr>
+    <tr><td>Rank-swap</td><td>Scores for 2-3 players</td><td>Rows swapped in correct order; new player at #3; changed rows flashed</td></tr></table>
+    <p class="red" style="margin-top:8px"><b>Not tested:</b> real phones over a hotspot; animation smoothness judged by eye; load beyond the benchmark (many simultaneous SSE clients).</p>
+  </div></details>
+
+  <details><summary>§15 · HOW TO RUN FROM SCRATCH</summary><div class="in">
+    <p>Prerequisites: Docker Desktop, Python 3.11+.</p>
+    <div class="term" style="height:auto;font-size:19px"><div class="line">docker compose up -d
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python -m uvicorn app.main:app --host 0.0.0.0 --port 8080
+# http://localhost:8080/board  and  /play
+
+.venv\Scripts\python simulator.py --players 1000 --updates 20000
+.venv\Scripts\python simulator.py --live --rate 50
+.venv\Scripts\python benchmark.py --sizes 100000 1000000</div></div>
+    <p class="dm" style="margin-top:8px">No Docker or Python handy? <code>node server.js</code> in this folder runs the same API in memory.</p>
+  </div></details>
+
+  <details><summary>§16 · DESIGN DECISIONS AND RATIONALE</summary><div class="in tbl">
+    <table><tr><th>DECISION</th><th>REASON</th></tr>
+    <tr><td>One transactional pipeline per score</td><td>Atomic across boards and one network round trip</td></tr>
+    <tr><td>Publish after the pipeline</td><td>Subscribers see the new state when they re-read the board</td></tr>
+    <tr><td>Subscriber per SSE connection, coalesced at 100 ms</td><td>Keeps the board smooth under many events without flooding browsers</td></tr>
+    <tr><td>Server-authoritative timer (<code>remaining_ms</code>)</td><td>Immune to client clock drift</td></tr>
+    <tr><td>Client-side batching every 200 ms</td><td>Cuts request volume; still sub-second visible latency</td></tr>
+    <tr><td>SSE instead of WebSocket</td><td>One-directional push is enough; plain HTTP with built-in reconnect</td></tr>
+    <tr><td>Separate keys per period with TTL</td><td>Natural expiry, no cleanup job</td></tr>
+    <tr><td><code>bench:lb</code> key and a separate <code>scores</code> table</td><td>Benchmark never touches demo data</td></tr>
+    <tr><td>Plain HTML/JS, no framework</td><td>Minimal moving parts; time goes into the NoSQL part</td></tr></table>
+  </div></details>
+
+  <details><summary>§20 · ALL 10 EXAMINER QUESTIONS (MODEL ANSWERS)</summary><div class="in">
+    <ul class="lst" id="examList"></ul>
+  </div></details>
+</section>
+
+<!-- LIMITS -->
+<section class="stage" id="limits">
+  <span class="tag">BONUS LEVEL</span>
+  <h2>BUGS &amp; POWER-UPS</h2>
+  <div class="grid g2">
+    <div class="card"><h3 class="red">KNOWN BUGS (LIMITATIONS)</h3>
+      <ul class="lst">
+        <li><b>No auth.</b> Anyone can submit any name/score; /reset and /start are open.</li>
+        <li><b>No anti-cheat.</b> Server accepts /score outside a round; only the page enforces it.</li>
+        <li><b>Name collisions.</b> Same name = shared score.</li>
+        <li><b>PUBLISH is outside the transaction.</b> A crash between them saves data but fires no event.</li>
+        <li><b>Pub/Sub is fire-and-forget.</b> The board re-reads full top-N, so state self-heals.</li>
+        <li><b>Local-time days.</b> Daily rolls at server midnight.</li>
+        <li><b>Events aren't filtered by board.</b></li>
+        <li><b>Persistence off, single instance, RAM-bound.</b></li>
+        <li><b>Ties</b> sort by member name, not who got there first.</li>
+      </ul></div>
+    <div class="card"><h3 class="gr">POWER-UPS (FUTURE WORK)</h3>
+      <ul class="lst up">
+        <li><b>Auth + signed scores</b>, rate limiting, server-side round validation.</li>
+        <li><b>AOF persistence</b>, replication, Redis Cluster.</li>
+        <li><b>PostgreSQL as system of record</b> with write-behind from Redis.</li>
+        <li><b>Earliest-wins tie-break</b> by encoding a timestamp into the score.</li>
+        <li><b>WebSocket</b> for chat and matchmaking.</li>
+        <li><b>Per-board Pub/Sub channels.</b></li>
+        <li><b>Friends-only boards</b> via <code>ZINTERSTORE</code>.</li>
+        <li><b>More games</b> through <code>submitScore(player, points)</code>.</li>
+        <li><b>Re-run benchmarks</b> on Linux with repeats and <code>--no-index</code>.</li>
+      </ul></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h3>GLOSSARY</h3>
+    <div class="grid g2" id="gloss"></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h3>RUN IT FOR REAL</h3>
+    <div class="term" style="height:auto;color:var(--green)"><div class="line">docker compose up -d
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python -m uvicorn app.main:app --host 0.0.0.0 --port 8080
+# open http://localhost:8080/board and /play
+python benchmark.py --sizes 100000 1000000 --iters 500 --threads 16 --seconds 10</div></div>
+  </div>
+</section>
+
+</main>
+<div class="foot">© CLICK RUSH ARCADE · BUILT FROM PROJECT_REPORT.md</div>
+</div>
+
+<script>
+/* ============ utilities ============ */
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const pad=(n,l=6)=>String(Math.max(0,Math.floor(n))).padStart(l,'0');
+let score=0, hi=0, visited=new Set(['home']);
+try{hi=+(localStorage.getItem('lbq_hi')||0)}catch(e){}
+function addScore(n){score+=n;$('#hudScore').textContent=pad(score);if(score>hi){hi=score;try{localStorage.setItem('lbq_hi',hi)}catch(e){}}$('#hudHi').textContent=pad(hi)}
+$('#hudHi').textContent=pad(hi);
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2200)}
+
+/* sound */
+let muted=false, AC=null;
+function beep(f=440,d=.08,type='square',v=.05,slide=0){if(muted)return;try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();
+  const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=f;if(slide)o.frequency.linearRampToValueAtTime(f+slide,AC.currentTime+d);
+  g.gain.value=v;g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+d);o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
+const sfx={tap:()=>beep(520+Math.random()*80,.05,'square',.04),coin:()=>{beep(988,.07);setTimeout(()=>beep(1319,.18),70)},
+  good:()=>{beep(660,.08);setTimeout(()=>beep(880,.08),80);setTimeout(()=>beep(1175,.16),160)},bad:()=>beep(160,.3,'sawtooth',.06,-80),
+  nav:()=>beep(330,.04,'square',.03),go:()=>{[440,554,659,880].forEach((f,i)=>setTimeout(()=>beep(f,.1),i*90))},over:()=>{[880,659,554,440,330].forEach((f,i)=>setTimeout(()=>beep(f,.14),i*110))}};
+$('#mute').onclick=()=>{muted=!muted;$('#mute').textContent='SOUND: '+(muted?'OFF':'ON')};
+
+/* starfield */
+(function(){const c=$('#stars'),x=c.getContext('2d');let w,h,st=[];
+  function rs(){w=c.width=innerWidth;h=c.height=innerHeight;st=Array.from({length:90},()=>({x:Math.random()*w,y:Math.random()*h,z:Math.random()*2+.3,c:['#25f4ee','#ff2e93','#ffe14d','#fff'][Math.random()*4|0]}))}
+  rs();addEventListener('resize',rs);
+  (function f(){x.clearRect(0,0,w,h);for(const s of st){s.y+=s.z*.25;if(s.y>h){s.y=0;s.x=Math.random()*w}x.fillStyle=s.c;x.globalAlpha=.35+s.z*.25;x.fillRect(s.x,s.y,s.z+1,s.z+1)}requestAnimationFrame(f)})()})();
+
+/* ============ navigation ============ */
+function go(id){$$('.stage').forEach(s=>s.classList.toggle('on',s.id===id));$$('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.s===id));
+  if(!visited.has(id)&&id!=='home'&&id!=='limits'){visited.add(id);addScore(500);sfx.coin();toast('STAGE ENTERED +500')}else sfx.nav();
+  $('#hudXp').textContent=[...visited].filter(v=>v!=='home'&&v!=='limits').length;scrollTo({top:0,behavior:'smooth'})}
+$$('#nav button').forEach(b=>b.onclick=()=>go(b.dataset.s));
+$('#coinBtn').onclick=()=>{sfx.go();go('play')};
+
+/* ============ mini Redis engine ============ */
+const R={z:new Map(),h:new Map(),s:new Map(),ttl:new Map(),sub:[],log:[]};
+function rkeyType(k){return R.z.has(k)?'zset':R.h.has(k)?'hash':R.s.has(k)?'string':'none'}
+function rexists(k){return R.z.has(k)||R.h.has(k)||R.s.has(k)}
+function expireCheck(k){const t=R.ttl.get(k);if(t&&t<=Date.now()){R.z.delete(k);R.h.delete(k);R.s.delete(k);R.ttl.delete(k)}}
+function zs(k){expireCheck(k);if(!R.z.has(k))R.z.set(k,{m:new Map(),sorted:null});return R.z.get(k)}
+function zsorted(k){const z=zs(k);if(!z.sorted){z.sorted=[...z.m.entries()].sort((a,b)=>b[1]-a[1]||(a[0]<b[0]?1:-1))}return z.sorted}
+function zincr(k,d,m){const z=zs(k);z.m.set(m,(z.m.get(m)||0)+d);z.sorted=null;return z.m.get(m)}
+function zrevrange(k,a,b){const s=zsorted(k),n=s.length;if(a<0)a+=n;if(b<0)b+=n;a=Math.max(0,a);b=Math.min(n-1,b);return a>b?[]:s.slice(a,b+1)}
+function zrevrank(k,m){const z=zs(k);if(!z.m.has(m))return null;return zsorted(k).findIndex(e=>e[0]===m)}
+const pub=[];
+function monitor(txt,cls=''){const m=$('#mon');if(!m)return;const d=document.createElement('div');d.className='ln '+cls;d.textContent=txt;m.appendChild(d);while(m.children.length>9)m.firstChild.remove()}
+function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function isoWeek(){const d=new Date(Date.UTC(...(()=>{const n=new Date();return[n.getFullYear(),n.getMonth(),n.getDate()]})()));const dn=d.getUTCDay()||7;d.setUTCDate(d.getUTCDate()+4-dn);
+  const y0=new Date(Date.UTC(d.getUTCFullYear(),0,1));return d.getUTCFullYear()+'-W'+String(Math.ceil(((d-y0)/864e5+1)/7)).padStart(2,'0')}
+const KEYS=()=>({global:'lb:global',daily:'lb:daily:'+today(),weekly:'lb:weekly:'+isoWeek(),game:'lb:game:clickrush'});
+function submitScore(player,pts,quiet){ // mirrors POST /score pipeline
+  const K=KEYS();
+  zincr(K.global,pts,player);zincr(K.daily,pts,player);R.ttl.set(K.daily,Date.now()+2*864e5);
+  zincr(K.weekly,pts,player);R.ttl.set(K.weekly,Date.now()+14*864e5);zincr(K.game,pts,player);
+  const h=R.h.get('player:'+player)||new Map();h.set('name',player);h.set('last_seen',String(Math.floor(Date.now()/1e3)));if(!h.has('level'))h.set('level','0');R.h.set('player:'+player,h);
+  if(!quiet){monitor('MULTI');monitor(`ZINCRBY lb:global ${pts} "${player}"`);monitor(`ZINCRBY ${K.daily} ${pts}`);monitor('EXPIRE '+K.daily+' 172800','exp');monitor(`ZINCRBY lb:weekly… ${pts}`);monitor('HSET player:'+player+' last_seen …');monitor('EXEC');
+    monitor(`PUBLISH lb:updates {"player":"${player}","points":${pts}}`,'pub')}
+  Bus.emit({player,points:pts})}
+const Bus={subs:[],emit(e){this.subs.forEach(f=>f(e))}};
+
+/* seed: 1000 background bots + 7 active */
+const ACTIVE=['NEO','TRINITY','PIXEL','BLAZE','ZED','VEGA','KIRA'].map(n=>({name:n,cps:3.2+Math.random()*3.6,acc:0}));
+function seed(){R.z.clear();R.h.clear();R.s.clear();R.ttl.clear();const K=KEYS();
+  for(let i=0;i<1000;i++){const n='bot'+String(i).padStart(4,'0'),s=Math.floor(Math.random()*180);
+    [K.global,K.daily,K.weekly,K.game].forEach(k=>{zs(k).m.set(n,Math.floor(s*(k===K.global?1.6:.7)))});
+    R.h.set('player:'+n,new Map([['name',n],['country',['IN','US','JP','BR','DE'][i%5]],['level',String(i%30)]]))}
+  ACTIVE.forEach(a=>{const s=40+Math.floor(Math.random()*160);[K.global,K.daily,K.weekly,K.game].forEach(k=>zs(k).m.set(a.name,Math.floor(s*(k===K.global?1.6:.6))));R.h.set('player:'+a.name,new Map([['name',a.name],['level','0']]))});
+  R.ttl.set(K.daily,Date.now()+2*864e5);R.ttl.set(K.weekly,Date.now()+14*864e5);
+  for(const k of Object.values(K))zs(k).sorted=null}
+seed();
+
+/* ============ PLAY ============ */
+const G={running:false,end:0,pending:0,mine:0,timer:null,batch:null,botT:null,dirty:false,lastPush:0};
+const RH=54, N_ROWS=8;
+const rows=new Map();
+function myName(){return ($('#pname').value.trim()||'PLAYER1').toUpperCase().slice(0,12)}
+function renderBoard(flashName){
+  const K=KEYS(),key=K[$('#boardSel').value],top=zrevrange(key,0,N_ROWS-1),b=$('#board'),me=myName(),seen=new Set();
+  top.forEach(([name,sc],i)=>{seen.add(name);let el=rows.get(name);
+    if(!el){el=document.createElement('div');el.className='row';el.innerHTML='<span class="rk"></span><span class="nm"></span><span class="sc"></span>';
+      el.style.transform=`translateY(${N_ROWS*RH}px)`;b.appendChild(el);rows.set(name,el);el.getBoundingClientRect()}
+    el.querySelector('.rk').textContent='#'+(i+1);el.querySelector('.nm').textContent=name;
+    const s=el.querySelector('.sc'),old=+s.dataset.v||0;s.textContent=sc.toLocaleString();s.dataset.v=sc;
+    el.classList.toggle('me',name===me);el.classList.toggle('r1',i===0);
+    el.style.transform=`translateY(${i*RH}px)`;
+    if(sc!==old&&(name===flashName||old)){el.classList.add('flash');requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.remove('flash')))}});
+  for(const[n,el] of rows)if(!seen.has(n)){el.remove();rows.delete(n)}
+  renderAround()}
+function renderAround(){const K=KEYS(),key=K[$('#boardSel').value],me=myName(),r=zrevrank(key,me);
+  if(r===null){$('#around').textContent='Start a round to appear on the board.';return}
+  const start=Math.max(0,r-2),list=zrevrange(key,start,r+2);
+  $('#around').innerHTML=`<span class="dm">pos=ZREVRANK → ${r}  ·  window ${start}…${r+2}</span><br>`+list.map((e,i)=>`<span class="${e[0]===me?'pk':''}">#${String(start+i+1).padStart(4,' ')}  ${e[0].padEnd(10,' ')} ${e[1]}</span>`).join('<br>')}
+Bus.subs.push(()=>{G.dirty=true});
+setInterval(()=>{if(G.dirty&&Date.now()-G.lastPush>=100){G.dirty=false;G.lastPush=Date.now();renderBoard(null)}},50); // SSE coalescing @100ms
+$('#boardSel').onchange=()=>{rows.forEach(e=>e.remove());rows.clear();renderBoard();sfx.nav()};
+
+function startRound(){
+  if(G.running)return;seed();rows.forEach(e=>e.remove());rows.clear();
+  const me=myName();G.running=true;G.end=Date.now()+30000;G.pending=0;G.mine=0;$('#myScore').textContent='0';$('#over').classList.remove('on');
+  const K=KEYS();[K.global,K.daily,K.weekly,K.game].forEach(k=>{zs(k).m.set(me,k===K.global?5:0)});for(const k of Object.values(K))zs(k).sorted=null;
+  monitor('SET game:state '+Math.floor(G.end/1000)+' EX 35','exp');monitor('PUBLISH lb:updates {"type":"start"}','pub');
+  $('#tap').disabled=false;$('#startBtn').disabled=true;$('#pname').disabled=true;sfx.go();renderBoard();
+  G.batch=setInterval(()=>{if(G.pending>0){submitScore(me,G.pending);G.pending=0}},200);
+  G.botT=setInterval(()=>{ACTIVE.forEach(a=>{a.acc+=a.cps*.2*(.6+Math.random()*.8);const p=Math.floor(a.acc);if(p>0){a.acc-=p;submitScore(a.name,p,true)}});monitor(`ZINCRBY lb:global ${(Math.random()*9+1)|0} "${ACTIVE[Math.random()*7|0].name}"`)},200);
+  G.timer=setInterval(()=>{const r=G.end-Date.now(),t=$('#timer');t.textContent=Math.max(0,r/1000).toFixed(1);t.classList.toggle('low',r<5000);if(r<=0)endRound()},50);renderBoard();
+}
+function endRound(){
+  clearInterval(G.timer);clearInterval(G.batch);clearInterval(G.botT);const me=myName();
+  if(G.pending>0){submitScore(me,G.pending);G.pending=0}G.running=false;$('#tap').disabled=true;$('#startBtn').disabled=false;$('#pname').disabled=false;$('#timer').textContent='END';$('#timer').classList.remove('low');
+  const K=KEYS(),r=zrevrank(K.global,me),tot=zs(K.global).m.size;
+  $('#ovScore').textContent=G.mine;$('#ovRank').textContent='#'+(r+1);$('#ovTotal').textContent=tot.toLocaleString();
+  $('#ovCmd').textContent=`GET /rank/${me}  →  ZREVRANK lb:global "${me}" = ${r}`;$('#over').classList.add('on');sfx.over();
+  addScore(G.mine*10+(r<3?2000:r<10?800:0));renderBoard(null);if(r<3)toast('PODIUM! +2000')}
+function tap(){if(!G.running)return;G.pending++;G.mine++;$('#myScore').textContent=G.mine;sfx.tap();addScore(1);
+  const t=$('#tap');t.classList.add('hit');setTimeout(()=>t.classList.remove('hit'),50)}
+$('#tap').addEventListener('pointerdown',e=>{e.preventDefault();tap()});
+addEventListener('keydown',e=>{if(e.code==='Space'&&$('#play').classList.contains('on')&&document.activeElement.tagName!=='INPUT'&&document.activeElement.tagName!=='SELECT'){e.preventDefault();if(!e.repeat)tap()}});
+$('#startBtn').onclick=startRound;$('#ovBtn').onclick=()=>{$('#over').classList.remove('on');startRound()};
+$('#resetBtn').onclick=()=>{if(G.running)return;if(confirm('RESET all keys (lb:*, player:*, game:state)?')){const n=R.z.size+R.h.size+R.s.size;seed();R.z.clear();R.h.clear();rows.forEach(e=>e.remove());rows.clear();$('#myScore').textContent='0';$('#timer').textContent='30.0';monitor('DEL lb:* player:* game:state  → '+n+' keys','exp');renderBoard();toast('DELETED '+n+' KEYS')}};
+renderBoard();
+
+/* ============ CLI ============ */
+const term=$('#term'),hist=[];let hi_i=0;
+function out(t,c=''){const d=document.createElement('div');d.className='line '+c;d.textContent=t;term.appendChild(d);term.scrollTop=term.scrollHeight}
+function fmtArr(a){return a.length?a.map((x,i)=>`${i+1}) ${x}`).join('\n'):'(empty array)'}
+function exec(line){
+  const t=line.match(/"[^"]*"|\S+/g)||[];if(!t.length)return;const a=t.map(x=>x.replace(/^"|"$/g,'')),c=a[0].toUpperCase();
+  const n=x=>{const v=Number(x);if(Number.isNaN(v))throw'ERR value is not a valid number';return v};
+  switch(c){
+  case 'PING':return'PONG';
+  case 'ZINCRBY':{const v=zincr(a[1],n(a[2]),a[3]);return'"'+v+'"'}
+  case 'ZADD':{const z=zs(a[1]);let c2=0;for(let i=2;i+1<a.length;i+=2){if(!z.m.has(a[i+1]))c2++;z.m.set(a[i+1],n(a[i]))}z.sorted=null;return'(integer) '+c2}
+  case 'ZSCORE':{expireCheck(a[1]);const v=R.z.get(a[1])?.m.get(a[2]);return v===undefined?'(nil)':'"'+v+'"'}
+  case 'ZCARD':expireCheck(a[1]);return'(integer) '+(R.z.get(a[1])?.m.size||0);
+  case 'ZREVRANK':{const r=zrevrank(a[1],a[2]);return r===null?'(nil)':'(integer) '+r}
+  case 'ZRANK':{const r=zrevrank(a[1],a[2]);return r===null?'(nil)':'(integer) '+(zs(a[1]).m.size-1-r)}
+  case 'ZREVRANGE':{const w=(a[4]||'').toUpperCase()==='WITHSCORES',r=zrevrange(a[1],n(a[2]),n(a[3]));const f=[];r.forEach(e=>{f.push('"'+e[0]+'"');if(w)f.push('"'+e[1]+'"')});return fmtArr(f)}
+  case 'KEYS':{const re=new RegExp('^'+(a[1]||'*').replace(/[.+^${}()|[\]\\]/g,'\\$&').replace(/\*/g,'.*').replace(/\?/g,'.')+'$');
+    const all=[...R.z.keys(),...R.h.keys(),...R.s.keys()].filter(k=>{expireCheck(k);return rexists(k)&&re.test(k)});
+    return all.length>40?fmtArr(all.slice(0,40))+`\n… ${all.length-40} more`:fmtArr(all)}
+  case 'TYPE':return rkeyType(a[1]);
+  case 'EXISTS':return'(integer) '+(rexists(a[1])?1:0);
+  case 'TTL':{expireCheck(a[1]);if(!rexists(a[1]))return'(integer) -2';const t=R.ttl.get(a[1]);return'(integer) '+(t?Math.ceil((t-Date.now())/1e3):-1)}
+  case 'EXPIRE':if(!rexists(a[1]))return'(integer) 0';R.ttl.set(a[1],Date.now()+n(a[2])*1e3);return'(integer) 1';
+  case 'SET':R.s.set(a[1],a[2]);return'OK';
+  case 'GET':expireCheck(a[1]);return R.s.has(a[1])?'"'+R.s.get(a[1])+'"':'(nil)';
+  case 'HSET':{let h=R.h.get(a[1]);if(!h){h=new Map();R.h.set(a[1],h)}let c2=0;for(let i=2;i+1<a.length;i+=2){if(!h.has(a[i]))c2++;h.set(a[i],a[i+1])}return'(integer) '+c2}
+  case 'HGETALL':{const h=R.h.get(a[1]);if(!h)return'(empty array)';const f=[];h.forEach((v,k)=>f.push('"'+k+'"','"'+v+'"'));return fmtArr(f)}
+  case 'DEL':{let c2=0;a.slice(1).forEach(k=>{if(rexists(k))c2++;R.z.delete(k);R.h.delete(k);R.s.delete(k);R.ttl.delete(k)});return'(integer) '+c2}
+  case 'PUBLISH':monitor(`PUBLISH ${a[1]} ${a[2]||''}`,'pub');return'(integer) 1';
+  case 'SUBSCRIBE':return'Reading messages… (in the real server, one subscriber per open board page receives each event)';
+  case 'HELP':return'ZINCRBY ZADD ZSCORE ZCARD ZREVRANK ZRANK ZREVRANGE KEYS TYPE EXISTS TTL EXPIRE SET GET HSET HGETALL DEL PUBLISH PING CLEAR';
+  default:throw`ERR unknown command '${a[0]}'. Try HELP.`}}
+function runCmd(l){out('redis> '+l,'in');try{const r=exec(l);if(r!==undefined){out(r);addScore(25)}}catch(e){out(String(e),'er')}}
+$('#cmd').addEventListener('keydown',e=>{
+  if(e.key==='Enter'){const v=e.target.value.trim();if(!v)return;if(v.toUpperCase()==='CLEAR'){term.innerHTML=''}else{hist.push(v);runCmd(v)}hi_i=hist.length;e.target.value='';sfx.tap()}
+  else if(e.key==='ArrowUp'){if(hi_i>0)e.target.value=hist[--hi_i]||'';e.preventDefault()}
+  else if(e.key==='ArrowDown'){e.target.value=hist[++hi_i]||'';e.preventDefault()}});
+term.onclick=()=>$('#cmd').focus();
+out('Mini-Redis ready. Data is shared with the game.','ok');out('Practice commands from the report ↓','dm');
+[()=>`ZINCRBY lb:global 10 alice`,()=>`ZREVRANGE lb:global 0 9 WITHSCORES`,()=>`ZREVRANK lb:global alice`,()=>`ZREVRANGE lb:global 0 4`,()=>`ZCARD lb:global`,()=>`TTL ${KEYS().daily}`,()=>`KEYS lb:*`,()=>`HGETALL player:bot0007`,()=>`SUBSCRIBE lb:updates`]
+ .forEach(f=>{const b=document.createElement('button');b.className='chip';b.textContent=f();b.onclick=()=>runCmd(f());$('#chips').appendChild(b)});
+
+/* ============ MODEL ============ */
+const MODEL=[
+ {k:'lb:global',t:'Sorted Set',s:'player → total score',ttl:'none',why:'Always sorted; O(log N) update and rank.',cmd:'ZINCRBY lb:global 10 alice\nZREVRANK lb:global alice'},
+ {k:'lb:daily:{yyyy-MM-dd}',t:'Sorted Set',s:'daily scores',ttl:'2 days',why:'Expires on its own, so no cleanup job. EXPIRE is refreshed on every write.',cmd:'ZINCRBY lb:daily:'+today()+' 10 alice\nEXPIRE lb:daily:'+today()+' 172800'},
+ {k:'lb:weekly:{yyyy-Www}',t:'Sorted Set',s:'weekly scores (ISO week %G-W%V)',ttl:'14 days',why:'Same pattern as daily, period plus a grace window.',cmd:'ZINCRBY lb:weekly:'+isoWeek()+' 10 alice'},
+ {k:'lb:game:{gameId}',t:'Sorted Set',s:'per-game scores',ttl:'none',why:'One board per game. Default game id is clickrush.',cmd:'ZREVRANGE lb:game:clickrush 0 9 WITHSCORES'},
+ {k:'player:{id}',t:'Hash',s:'name, country, level, avatar, last_seen',ttl:'none',why:'Profile fields with no fixed schema: a new attribute needs no migration.',cmd:'HSET player:alice name alice avatar 🦊\nHINCRBY player:alice level 0'},
+ {k:'lb:updates',t:'Pub/Sub channel',s:'JSON score-change events',ttl:'n/a',why:'Decouples writers from listeners; any number of board pages subscribe. No polling.',cmd:'PUBLISH lb:updates {"player":"alice","points":10}'},
+ {k:'game:state',t:'String',s:'round end time (epoch s)',ttl:'duration + 5 s',why:'Server-authoritative countdown, immune to client clock drift.',cmd:'SET game:state 1763845200 EX 35'}];
+MODEL.forEach((m,i)=>{const d=document.createElement('div');d.className='card key';d.innerHTML=`<span class="pill ${['cy','pk','yl','gr','cy','pk','yl'][i]}">${m.t}</span><div class="k" style="margin-top:8px">${m.k}</div><div class="dm" style="margin-top:6px">${m.s}</div>`;
+  d.onclick=()=>{$$('.key').forEach(x=>x.classList.remove('on'));d.classList.add('on');showKey(m);sfx.nav()};$('#keys').appendChild(d)});
+function showKey(m){$('#detail').innerHTML=`<h3>${m.k}</h3><p><b class="cy">TYPE</b> ${m.t} &nbsp; <b class="cy">TTL</b> ${m.ttl}</p><p style="margin-top:8px"><b class="yl">WHY:</b> ${m.why}</p><div class="term" style="height:auto;margin-top:10px;font-size:20px"><div class="line">${m.cmd.replace(/</g,'&lt;')}</div></div>`}
+showKey(MODEL[0]);$('.key').classList.add('on');
+
+/* skip list visual */
+(function(){
+  const names=['ann','bob','cat','dan','eve','fay','gus','hal','ivy','jon','kim','leo','mia','ned','oli','pam'],N=names.length;
+  const lv=[[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0],[1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0],[1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0]];
+  const W=48,H=34,svgW=N*W+60,svgH=lv.length*H+54;let s=`<svg width="${svgW}" height="${svgH}" style="font-family:VT323;font-size:16px">`;
+  lv.forEach((row,L)=>{const y=20+(lv.length-1-L)*H;let prev=-1;row.forEach((on,i)=>{if(!on)return;const x=30+i*W;
+    if(prev>=0)s+=`<line id="e${L}_${i}" x1="${30+prev*W}" y1="${y}" x2="${x}" y2="${y}" stroke="#4a3aa0" stroke-width="3"/><text x="${(30+prev*W+x)/2-4}" y="${y-5}" fill="#8a85c4" font-size="13">${i-prev}</text>`;
+    s+=`<rect id="n${L}_${i}" x="${x-6}" y="${y-6}" width="12" height="12" fill="#25f4ee"/>`;prev=i})});
+  names.forEach((n,i)=>{s+=`<text x="${30+i*W-12}" y="${svgH-8}" fill="#e8e6ff">${n}</text>`});s+='</svg>';$('#skip').innerHTML=s;
+  // list is sorted by score ascending-by-position for the demo: position i from the TOP is rank i
+  $('#skipBtn').onclick=()=>{
+    $$('#skip line').forEach(l=>l.setAttribute('stroke','#4a3aa0'));const tgt=1+Math.floor(Math.random()*(N-1));
+    let pos=0,rank=0,steps=[],L=lv.length-1;
+    while(L>=0){let nxt=pos+1;while(nxt<N&&!lv[L][nxt])nxt++;if(nxt<=tgt&&nxt<N){steps.push([L,pos,nxt,nxt-pos]);rank+=nxt-pos;pos=nxt}else L--;if(pos===tgt)break}
+    let i=0;const t=setInterval(()=>{if(i>=steps.length){clearInterval(t);$('#skipOut').textContent=`${names[tgt]}: spans sum = ${steps.map(s=>s[3]).join('+')} = ${rank} → rank index ${rank} in ${steps.length} hops (not ${tgt} steps)`;sfx.good();addScore(100);return}
+      const[L2,a,b]=steps[i++];const e=$('#e'+L2+'_'+b);if(e){e.setAttribute('stroke','#ffe14d');e.setAttribute('stroke-width','5')}sfx.tap()},450);
+    $('#skipOut').textContent='searching '+names[tgt]+'…'}
+})();
+
+/* ============ FLOW ============ */
+const NODES=[['BROWSER','play.html'],['FASTAPI','POST /score'],['REDIS','ZSETS+HASH'],['PUB/SUB','lb:updates'],['FASTAPI','SSE /stream'],['BOARD','board.html']];
+NODES.forEach((n,i)=>{const d=document.createElement('div');d.className='node';d.id='nd'+i;d.innerHTML=`${n[0]}<small>${n[1]}</small>`;$('#flowNodes').appendChild(d);if(i<NODES.length-1){const a=document.createElement('div');a.className='arrow';a.textContent='▶';$('#flowNodes').appendChild(a)}});
+const WRITE=[[0,'Player taps. A local <pending> counter and the on-screen score increment instantly. No network wait; pointerdown makes touch instant.'],
+ [0,'Every 200 ms: if pending > 0 → POST /score?player=alice&points=n (capped at 1000; failed sends are re-queued; fetch uses keepalive).'],
+ [1,'FastAPI validates (name 1-32, points 1-1000; else HTTP 422) and opens one transactional pipeline.'],
+ [2,'MULTI → ZINCRBY lb:global · ZINCRBY lb:daily + EXPIRE 2d · ZINCRBY lb:weekly + EXPIRE 14d · ZINCRBY lb:game · HSET player:alice · HINCRBY level 0 → EXEC. Atomic, one round trip.'],
+ [3,'After EXEC: PUBLISH lb:updates {"player","points","score","game"}. Published after, so subscribers re-read the new state.'],
+ [4,'Each open board has its own redis.asyncio subscriber. The event marks the stream dirty; at most every 100 ms it re-reads ZREVRANGE and sends one SSE message {top, last}.'],
+ [5,'Rows are absolutely positioned; translateY(index × 74px) with a CSS transition makes them slide. Changed rows get a green flash. Total ≈ 300 ms.']];
+const READ=[[5,'Board opens new EventSource("/stream?n=10&board=…"). Dropdown changes reconnect with a different board.'],
+ [4,'Server creates a dedicated Redis client and SUBSCRIBE lb:updates for this connection.'],
+ [2,'Initial snapshot: ZREVRANGE key 0 9 WITHSCORES, so the board is never empty on load.'],
+ [3,'Events arrive. A burst from many players is coalesced into a single push per 100 ms (MIN_PUSH_INTERVAL).'],
+ [4,'start / reset events are forwarded as named SSE events. Idle: ": keepalive" comment every 15 s.'],
+ [5,'On disconnect, the generator\'s finally block unsubscribes and closes the connection: no leaked subscribers. EventSource auto-reconnects and the full top-N self-heals state.']];
+let flowT=null;
+function runFlow(steps){clearInterval(flowT);let i=0;const show=()=>{$$('.node').forEach(n=>n.classList.remove('hot'));if(i>=steps.length){$('#cap').innerHTML='<span class="yl">★ COMPLETE ★</span> Run the other path too.';sfx.good();addScore(150);clearInterval(flowT);return}
+  const[n,t]=steps[i];$('#nd'+n).classList.add('hot');$('#cap').textContent=`STEP ${i+1}/${steps.length}  ·  `+t;sfx.tap();i++};show();flowT=setInterval(show,2600)}
+$('#fWrite').onclick=()=>runFlow(WRITE);$('#fRead').onclick=()=>runFlow(READ);
+
+/* ============ BOSS ============ */
+const B={'100k':{ops:[['Top 10',1.492,2.235],['Player rank',1.431,11.075],['Update score',.986,2.269]],conc:[['REDIS',3007,4.72,10.28,13.69],['POSTGRES',1497,5.16,36.20,55.14]]},
+         '1m':{ops:[['Top 10',2.130,1.635],['Player rank',1.479,56.632],['Update score',1.723,1.686]],conc:[['REDIS',2678,5.21,12.13,16.35],['POSTGRES',191,3.37,351.51,645.33]]}};
+let size='100k';
+function drawBars(animate){const d=B[size],max=Math.max(...d.ops.flatMap(o=>[o[1],o[2]]));
+  $('#bars').innerHTML=d.ops.map((o,i)=>{const r=o[2]/o[1];return`<div class="card op"><h3>${o[0].toUpperCase()}</h3>
+   <div class="bar redis"><span class="who cy">REDIS</span><div class="tr"><div class="fl" data-w="${o[1]/max*100}" data-ms="${o[1]}"></div></div><span class="v cy">${o[1].toFixed(2)} ms</span></div>
+   <div class="bar sql"><span class="who pk">POSTGRES</span><div class="tr"><div class="fl" data-w="${o[2]/max*100}" data-ms="${o[2]}"></div></div><span class="v pk">${o[2].toFixed(2)} ms</span></div>
+   <div class="mult ${r>=5?'pk':r<.95?'cy':'dm'}">${r>=1.5?'SQL '+r.toFixed(r>=10?0:1)+'× SLOWER':r<.95?'SQL slightly faster ('+(1/r).toFixed(1)+'×)':'≈ TIE'}</div></div>`}).join('');
+  $$('#bars .fl').forEach(f=>{if(!animate){f.style.width=f.dataset.w+'%'}});
+  const c=d.conc,mx=Math.max(c[0][1],c[1][1]);
+  $('#conc').innerHTML=c.map((r,i)=>`<div class="bar ${i?'sql':'redis'}"><span class="who ${i?'pk':'cy'}">${r[0]}</span><div class="tr"><div class="fl" style="width:${r[1]/mx*100}%"></div></div><span class="v ${i?'pk':'cy'}">${r[1].toLocaleString()}/s</span></div>`).join('')+
+   `<table style="margin-top:8px"><tr><th></th><th>p50</th><th>p95</th><th>p99 ms</th></tr>${c.map(r=>`<tr><td class="${r[0]==='REDIS'?'cy':'pk'}">${r[0]}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td></tr>`).join('')}</table>`}
+$$('#sizeSeg button').forEach(b=>b.onclick=()=>{$$('#sizeSeg button').forEach(x=>x.classList.toggle('on',x===b));size=b.dataset.n;drawBars();sfx.nav()});
+let fought=false;
+$('#fight').onclick=()=>{drawBars(true);const fl=$$('#bars .fl');fl.forEach(f=>f.style.width='0');sfx.go();const t0=performance.now();let done=false;
+  (function step(){const e=performance.now()-t0;let all=true;fl.forEach(f=>{const ms=+f.dataset.ms,p=Math.min(1,e/(ms*40));f.style.width=(p*+f.dataset.w)+'%';if(p<1)all=false;});
+    if(!all)requestAnimationFrame(step);else{sfx.good();if(!fought){fought=true;addScore(1000)}toast(size==='1m'?'REDIS WINS RANK 38× · +1000':'ROUND 1 CLEAR')}})()};
+function what(){const n=+$('#nSlide').value,f=(n-1e5)/9e5,sql=11.075+f*(56.632-11.075),rd=1.431+f*(1.479-1.431);
+  $('#nVal').textContent=n.toLocaleString();$('#whR').style.width=rd/60*100+'%';$('#whS').style.width=sql/60*100+'%';$('#whRv').textContent=rd.toFixed(2)+' ms';$('#whSv').textContent=sql.toFixed(1)+' ms'}
+$('#nSlide').oninput=what;what();drawBars();
+
+/* ============ QUIZ ============ */
+const QZ=[
+ {q:'Why Redis for a leaderboard?',o:['It stores data on disk','A Sorted Set stays ordered, so update, rank and range are O(log N)','It supports joins','It encrypts scores'],a:1,e:'SQL must count or sort at query time; Redis keeps the order on write.'},
+ {q:'How does ZREVRANK run in O(log N)?',o:['It sorts the whole set first','It caches ranks in a table','Skip-list links store spans; rank is the sum of spans on the search path','It uses a B-tree on disk'],a:2,e:'Spans count the nodes each link skips, so rank needs no scan of other members.'},
+ {q:'Is Redis data lost on restart?',o:['Always','Not if RDB or AOF is enabled; the demo has persistence disabled','Never, it is always durable','Only for Hashes'],a:1,e:'In production Redis sits beside a relational system of record.'},
+ {q:'Why is SQL NOT slower for top 10?',o:['Redis is broken for top-N','SQL ignores indexes','With an index on score, reading the highest 10 rows is already cheap; the cost is counting for rank','PostgreSQL caches everything'],a:2,e:'The honest finding: Redis wins on rank, not on everything.'},
+ {q:'Why SSE and not WebSocket?',o:['SSE is faster than TCP','Updates flow only server → browser; SSE is plain HTTP with automatic reconnect','WebSockets cannot carry JSON','Browsers block WebSockets'],a:1,e:'One-way push is all the board needs.'},
+ {q:'How do daily boards clean up?',o:['A cron job deletes them','Each is a separate key with EXPIRE; Redis removes it','Manual DEL each midnight','They are never removed'],a:1,e:'TTL is refreshed on every write: 2 days daily, 14 days weekly.'},
+ {q:'Two players have the same score. What happens?',o:['Redis crashes','Redis orders ties by member name; SQL COUNT(*) WHERE score > x gives tied players equal rank','Both are deleted','The earlier player always wins'],a:1,e:'Future work: encode a timestamp in the score for earliest-wins.'},
+ {q:'How would you scale beyond one Redis?',o:['Buy more RAM only','Replication for reads, Redis Cluster for sharding; shard boards by game','Switch to SQLite','Disable Pub/Sub'],a:1,e:'Single instance is a listed limitation.'},
+ {q:'Is the benchmark fair?',o:['No, SQL had no index','PostgreSQL was indexed and tuned (fsync=off); limits are listed in 11.6','Redis was throttled','Only one thread was used'],a:1,e:'Docker on Windows, one run per config, loopback overhead.'},
+ {q:'Why batch clicks every 200 ms?',o:['To hide cheating','Fewer requests and round trips; the board still updates in ~300 ms','Redis cannot take more than 5 writes/s','SSE requires it'],a:1,e:'200 ms batch + up to 100 ms coalescing.'}];
+let qi=0,lives=3,qs=0;
+function quiz(){const box=$('#quizBox');
+  if(lives<=0){box.innerHTML=`<div class="card" style="text-align:center"><div class="big red">GAME OVER</div><p class="lead" style="margin:12px auto">Score ${qs}/${QZ.length}. Re-read the report and insert another coin.</p><button class="btn yl" id="qr">CONTINUE?</button></div>`;sfx.over();$('#qr').onclick=()=>{qi=0;lives=3;qs=0;quiz()};return}
+  if(qi>=QZ.length){const perfect=qs===QZ.length;box.innerHTML=`<div class="card glow" style="text-align:center"><div class="big yl">${perfect?'PERFECT!':'YOU WIN!'}</div><p class="lead" style="margin:12px auto">${qs}/${QZ.length} correct. You are ready for the viva.</p><button class="btn" id="qr">PLAY AGAIN</button></div>`;sfx.go();addScore(2000+qs*200);toast('QUIZ CLEARED');$('#qr').onclick=()=>{qi=0;lives=3;qs=0;quiz()};return}
+  const q=QZ[qi];box.innerHTML=`<div style="display:flex;justify-content:space-between" class="px"><span style="font-size:10px">Q ${qi+1}/${QZ.length}</span><span class="lives">${'♥'.repeat(lives)}${'♡'.repeat(3-lives)}</span></div>
+   <div class="q">${q.q}</div><div class="opts">${q.o.map((o,i)=>`<button class="opt" data-i="${i}">${'ABCD'[i]}. ${o}</button>`).join('')}</div><div id="qx"></div>`;
+  $$('.opt').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;$$('.opt').forEach(x=>x.disabled=true);$$('.opt')[q.a].classList.add('good');
+    if(i===q.a){qs++;sfx.good();addScore(300)}else{b.classList.add('bad');lives--;sfx.bad()}
+    $('#qx').innerHTML=`<div class="ex">${q.e}</div><button class="btn cy" style="margin-top:12px" id="qn">NEXT ▶</button>`;$('#qn').onclick=()=>{qi++;quiz()}})}
+quiz();
+
+/* ============ MULTIPLAYER (talks to server.js) ============ */
+const BASE=location.protocol.startsWith('http')?'':'http://localhost:8080';
+$('#lnkBoard').href=BASE+'/board';$('#lnkPlay').href=BASE+'/play';
+let mEs=null,mEnd=0,srvOk=false;
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+async function checkServer(){
+  try{const i=await (await fetch(BASE+'/info',{cache:'no-store'})).json();srvOk=true;
+    $('#srvDot').className='dot ok';$('#srvTxt').textContent='SERVER ONLINE · '+i.players+' PLAYERS';
+    $('#joinBox').className='joinurl';$('#joinBox').innerHTML='PLAYERS JOIN AT:<br>'+(i.ips.length?i.ips.map(ip=>`http://${ip}:${i.port}/play`).join('<br>'):`http://&lt;laptop-ip&gt;:${i.port}/play`);
+    if(!mEs)openStream();
+  }catch(e){srvOk=false;$('#srvDot').className='dot';$('#srvTxt').textContent='SERVER OFFLINE';$('#joinBox').className='joinurl dm';$('#joinBox').innerHTML='Run <span class="gr">node server.js</span> in this folder, then open http://localhost:8080/';if(mEs){mEs.close();mEs=null}}}
+function openStream(){mEs=new EventSource(BASE+'/stream?n=5');mEs.onopen=()=>$('#mLive').textContent='● LIVE';mEs.onerror=()=>$('#mLive').textContent='reconnecting…';
+  mEs.onmessage=e=>{const t=JSON.parse(e.data).top;$('#mTop').innerHTML=t.length?t.map(r=>`#${r.rank} ${esc(r.player).padEnd(12,' ')} ${r.score}`).join('<br>'):'<span class="dm">no scores yet. Press START and tap on a phone.</span>'};
+  mEs.addEventListener('start',e=>{mEnd=Date.now()+JSON.parse(e.data).duration*1000;sfx.go()})}
+setInterval(()=>{if(!mEnd)return;const r=mEnd-Date.now();$('#mTimer').textContent=r>0?(r/1000).toFixed(1)+'s':'END';if(r<=0)mEnd=0},100);
+$('#mStart').onclick=async()=>{if(!srvOk)return toast('START THE SERVER FIRST');const s=await (await fetch(BASE+'/start?duration=30',{method:'POST'})).json();mEnd=Date.now()+s.remaining_ms;addScore(200)};
+$('#mReset').onclick=async()=>{if(!srvOk)return toast('START THE SERVER FIRST');if(confirm('Reset all scores?')){const r=await (await fetch(BASE+'/reset',{method:'POST'})).json();toast('DELETED '+r.deleted+' KEYS')}};
+$('#mBots').onclick=()=>{if(!srvOk)return toast('START THE SERVER FIRST');
+  const bots=['NEO','TRINITY','PIXEL','BLAZE','ZED','VEGA'].map(n=>({n,c:3+Math.random()*4,a:0}));let t=0;
+  const iv=setInterval(()=>{bots.forEach(b=>{b.a+=b.c*.2;const p=Math.floor(b.a);if(p>0){b.a-=p;fetch(BASE+`/score?player=${b.n}&points=${p}`,{method:'POST'})}});if(++t>=150)clearInterval(iv)},200);toast('BOTS JOINED THE ROUND')};
+checkServer();setInterval(checkServer,4000);
+
+/* ============ REFERENCE: API explorer, demo checklist, exam answers ============ */
+const TRY=[['POST','/score?player=alice&points=10'],['GET','/top/5'],['GET','/top/5?board=daily'],['GET','/rank/alice'],['GET','/around/alice?n=1'],['POST','/start?duration=30'],['GET','/state'],['GET','/rank/nobody'],['POST','/score?player=&points=5'],['GET','/top/5?board=oops']];
+TRY.forEach(([m,p])=>{const b=document.createElement('button');b.className='chip';b.textContent=m+' '+p;b.onclick=async()=>{const o=$('#tryOut');o.innerHTML='';
+  const add=(t,c)=>{const d=document.createElement('div');d.className='line '+(c||'');d.textContent=t;o.appendChild(d)};add('> '+m+' '+p,'in');
+  try{const r=await fetch(BASE+p,{method:m});const t=await r.text();add('HTTP '+r.status,r.ok?'ok':'er');add(t.length>1400?t.slice(0,1400)+'…':t);addScore(25)}catch(e){add('Server not reachable. Run `node server.js` and open http://localhost:8080/','er')}};$('#tryBtns').appendChild(b)});
+const DEMO=['Show redis-cli: ZINCRBY, ZREVRANGE, ZREVRANK, TTL on a daily key.','Open /board on the projector.','Players join with names and wait.','Press Start 30s round. Players tap; rows slide; MONITOR on Laptop B streams zincrby, expire, hset, publish.','When the timer ends, each player sees their all-time rank.','Switch the board selector to Today, This week and Click Rush to show the other keys.','Show the benchmark chart and the rank gap.'];
+let demoDone=[];try{demoDone=JSON.parse(localStorage.getItem('lbq_demo')||'[]')}catch(e){}
+DEMO.forEach((t,i)=>{const l=document.createElement('label');l.style.cssText='display:flex;gap:10px;align-items:flex-start;padding:5px 0;cursor:pointer';l.innerHTML=`<input type="checkbox" style="width:auto;margin-top:6px"${demoDone.includes(i)?' checked':''}><span><b class="yl">${i+1}.</b> ${t}</span>`;
+  l.querySelector('input').onchange=e=>{demoDone=demoDone.filter(x=>x!==i);if(e.target.checked)demoDone.push(i);try{localStorage.setItem('lbq_demo',JSON.stringify(demoDone))}catch(_){}sfx.nav()};$('#demoList').appendChild(l)});
+const EXAM=[['Why Redis for a leaderboard?','A Sorted Set keeps data ordered; update, rank and range are O(log N). SQL must count or sort at query time.'],
+['How does ZREVRANK work in O(log N)?','The skip list stores the span (number of nodes skipped) on each link; rank is the sum of spans on the search path.'],
+['Is Redis data lost on restart?','Not if RDB or AOF is enabled; in the demo it is disabled. In production Redis would sit beside a relational system of record.'],
+['Why is SQL not slower for top 10?','With an index on score, reading the highest 10 entries is already cheap; the cost is in counting for rank.'],
+['Why SSE and not WebSocket?','Updates flow only server to browser; SSE is simpler, works over HTTP and reconnects automatically.'],
+['How do daily boards clean up?','Each is a separate key with EXPIRE; Redis removes it.'],
+['What if two players have the same score?','Redis orders ties by member lexicographically; in SQL they share a rank under the COUNT query.'],
+['How do you scale beyond one Redis?','Replication for reads, Redis Cluster for sharding; boards can be sharded by game.'],
+['Is the benchmark fair?','PostgreSQL was indexed and tuned for speed (fsync=off); limitations are listed in section 11.6.'],
+['Why batch clicks?','Fewer requests and Redis round trips; the board still updates within about 300 ms (200 ms batch plus up to 100 ms coalescing).']];
+EXAM.forEach(([q,a],i)=>{const li=document.createElement('li');li.innerHTML=`<b>${i+1}. ${q}</b><br>${a}`;$('#examList').appendChild(li)});
+
+/* ============ glossary ============ */
+[['Sorted Set (ZSET)','Unique members ordered by a numeric score'],['Skip list','Layered linked list: O(log N) search, insert, rank'],['Pub/Sub','Publishers send to a channel; subscribers receive'],['SSE','Server-Sent Events: one-way server → browser over HTTP'],['TTL','Time to live: key auto-deleted afterwards'],['Pipeline','Several commands in one round trip'],['MULTI/EXEC','Atomic Redis transaction'],['p95 / p99','Latency under which 95% / 99% of ops finish'],['Key-value store','Data accessed by key; value may be a rich structure'],['Throughput','Operations completed per second']]
+ .forEach(([a,b])=>{const d=document.createElement('div');d.innerHTML=`<b class="yl">${a}</b><div class="dm">${b}</div>`;$('#gloss').appendChild(d)});
+</script>
+</body>
+</html>
